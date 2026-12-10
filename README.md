@@ -1,71 +1,68 @@
-# MailWise - AI Email Reply Generator ✉️🤖
+# MailWise
 
-MailWise is a Chrome extension that integrates seamlessly with Gmail to generate AI-powered email replies, saving time and enhancing productivity. 🚀
+AI email reply and draft generator backed by Spring Boot and the Google Gemini API, with a React web UI and a Gmail Chrome extension.
 
-#Download the extension 🔗 https://microsoftedge.microsoft.com/addons/detail/replywise/mnolfmlcjobggbncpedngnkfplojjflj
+## Project Structure
 
-## 🛠️ Setup and Installation
+- `email-writer-sb/` — Spring Boot 3 (Java 17) REST + SSE backend
+- `email_frontend/` — React + Vite + MUI web UI
+- `email-ext-chrome/` — Chrome Extension (Manifest V3) for Gmail
 
-### Backend (Spring Boot)
+## Features
 
-1. **Clone the repository**
-   ```sh
-   git clone https://github.com/your-repo/mailwise-backend.git
-   cd mailwise-backend
-   ```
+- **Reply & Compose Modes:** Generate replies to pasted/thread emails (`reply`) or new emails from a subject/notes (`compose`).
+- **Controls:** Optional tone (`professional`, `casual`, `friendly`), length (`short`, `medium`, `detailed`), and quick-action intents (`accept`, `decline`, `more_info`, `follow_up`).
+- **Streaming Web UI:** Streams replies token-by-token over SSE (`POST /api/email/generate/stream`) with a Stop button, editable output, character count, and clipboard copy notification.
+- **Gmail Integration:** Injects controls into Gmail compose/reply toolbars, reads the last 3 messages for inline replies, keeps user drafts/signatures intact on Regenerate, and displays inline errors.
+- **Security & Reliability:** `x-goog-api-key` header auth, `systemInstruction` prompt isolation, Bean Validation, configurable CORS allowlist, per-IP rate limiting (20 req/min on `/api/**`), and structured JSON error responses.
 
-2. **Build and run the backend**
-   ```sh
-   mvn clean install
-   mvn spring-boot:run
-   ```
-   Or, run with Docker:
-   ```sh
-   docker build -t mailwise-backend .
-   docker run -p 8080:8080 mailwise-backend
-   ```
+## API Endpoints
 
-3. **Deployed API Endpoint:**  
-   ```
-   https://demo-deployment-latest-9em1.onrender.com/api/email/generate
-   ```
+| Method | Path | Description |
+| :--- | :--- | :--- |
+| `POST` | `/api/email/generate` | Returns the full generated reply as plain text. |
+| `POST` | `/api/email/generate/stream` | Streams SSE events (`{"text":"..."}`, `event:error`, `event:done`). |
+| `GET` | `/health` | Health check returning `{"status":"ok"}` (not rate-limited). |
 
----
+## Local Setup
 
-### Frontend (React + Vite)
+### 1. Backend (`email-writer-sb/`)
 
-1. **Clone the frontend repository**
-   ```sh
-   git clone https://github.com/your-repo/mailwise-frontend.git
-   cd mailwise-frontend
-   ```
+`GEMINI_URL` must be the bare `:generateContent` endpoint without `?key=` (the key is sent via the `x-goog-api-key` header):
 
-2. **Install dependencies**
-   ```sh
-   npm install
-   ```
+```sh
+cd email-writer-sb
+export GEMINI_URL="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
+export GEMINI_KEY="<your-gemini-api-key>"
+./mvnw spring-boot:run
+```
 
-3. **Update API URL in `App.jsx`**
-   ```jsx
-   const response = await axios.post("https://demo-deployment-latest-9em1.onrender.com/api/email/generate", {
-     emailContent,
-     tone
-   });
-   ```
+Run the backend test suite:
 
-4. **Run the frontend**
-   ```sh
-   npm run dev
-   ```
+```sh
+cd email-writer-sb
+./mvnw test
+```
 
-5. **Deployed Frontend:**  
-   [MailWise Live](https://mail-wise.vercel.app/)
+### 2. Frontend (`email_frontend/`)
 
-## 🎯 How It Works
-1. Enter the email content.
-2. Select the desired tone (Professional, Casual, Friendly).
-3. Click "Generate Reply."
-4. Copy and use the AI-generated email instantly!
+```sh
+cd email_frontend
+cp .env.example .env
+npm install
+npm run dev
+```
 
-📩 Happy emailing with MailWise! 🚀
+Update `VITE_API_URL` in `email_frontend/.env` to target a local or deployed backend.
 
+### 3. Chrome Extension (`email-ext-chrome/`)
+
+1. Open `chrome://extensions/` and enable **Developer mode**.
+2. Click **Load unpacked** and select `email-ext-chrome/`.
+3. To point the extension at a local backend instead of Render, update `API_URL` at the top of `email-ext-chrome/content.js`.
+
+## Deployment
+
+- **Backend (Render):** `https://demo-deployment-latest-9em1.onrender.com`
+- **Frontend (Vercel):** [MailWise Live](https://mail-wise.vercel.app/)
+- **Extension (Edge Add-ons):** [ReplyWise](https://microsoftedge.microsoft.com/addons/detail/replywise/mnolfmlcjobggbncpedngnkfplojjflj)
