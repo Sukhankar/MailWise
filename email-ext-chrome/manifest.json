@@ -1,36 +1,21 @@
 {
-    "name" : "ReplyWise",
-    "description" : "Email Ai based Reply Extension Chrome",
-    "version" : "1.0",
-    "manifest_version" : 3,
-    "permissions" : [
-        "tabs",
-        "activeTab",
-        "storage",
-        "webNavigation",
-        "webRequest",
-        "webRequestBlocking"
-         ],
-    "host_permissions" : [
+    "name": "ReplyWise",
+    "description": "Email Ai based Reply Extension Chrome",
+    "version": "1.0",
+    "manifest_version": 3,
+    "host_permissions": [
         "http://localhost:8080/*",
+        "https://demo-deployment-latest-9em1.onrender.com/*",
         "*://mail.google.com/*"
     ],
-    "content_script":[
+    "content_scripts": [
         {
-            "matches" : ["*://mail.google.com/*"],
-            "js" : ["content.js"],
-            "run_at" : "document_end"
+            "matches": ["*://mail.google.com/*"],
+            "js": ["content.js"],
+            "run_at": "document_end"
         }
     ],
-    "web_accessible_resources" : [
-        {
-            "resources" : ["icons/*"],
-            "matches" : ["*://mail.google.com/*"]
-        }
-    ],
-    "action" : {
-        "default_popup" : "email.html",
-        "default_icon" : "image.png"
+    "action": {
+        "default_icon": "image.png"
     }
-    
 }
