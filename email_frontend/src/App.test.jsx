@@ -234,4 +234,51 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
     expect(loadHistory()).toEqual([]);
   });
+
+  it('saves My style, omits empty style fields, and discards edits on Cancel', async () => {
+    const capturedPayloads = [];
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/health')) {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+      }
+      capturedPayloads.push(JSON.parse(init.body));
+      return Promise.resolve(
+        new Response('event:done\ndata:{}\n\n', {
+          status: 200,
+          headers: { 'Content-Type': 'text/event-stream' },
+        }),
+      );
+    });
+
+    render(<App />);
+
+    // Empty style -> senderName and styleNotes omitted
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+    await waitFor(() => expect(capturedPayloads).toHaveLength(1));
+    expect('senderName' in capturedPayloads[0]).toBe(false);
+    expect('styleNotes' in capturedPayloads[0]).toBe(false);
+
+    // Open My style, save values -> included in next request and "Using your style" shown
+    fireEvent.click(screen.getByRole('button', { name: 'My style' }));
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Alex' } });
+    fireEvent.change(screen.getByLabelText('How you write'), { target: { value: 'No exclamation marks' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    expect(screen.getByText(/Using your style/)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+    await waitFor(() => expect(capturedPayloads).toHaveLength(2));
+    expect(capturedPayloads[1].senderName).toBe('Alex');
+    expect(capturedPayloads[1].styleNotes).toBe('No exclamation marks');
+
+    // Type, Cancel, reopen -> saved value shown, not discarded edit
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Your name'), { target: { value: 'Temporary' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'My style' }));
+    expect(screen.getByLabelText('Your name').value).toBe('Alex');
+  });
 });

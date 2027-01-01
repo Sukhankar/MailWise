@@ -320,6 +320,19 @@ class EmailGeneratorControllerTest {
                         .content("{\"emailContent\":\"Hello\",\"senderName\":\"" + longName + "\"}"))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("senderName must not exceed 60 characters"));
+
+        String longStyle = "a".repeat(301);
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailContent\":\"Hello\",\"styleNotes\":\"" + longStyle + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("styleNotes must not exceed 300 characters"));
+
+        mockMvc.perform(post("/api/email/refine")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"currentReply\":\"Hi\",\"action\":\"shorten\",\"styleNotes\":\"" + longStyle + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("styleNotes must not exceed 300 characters"));
     }
 
     @Test
