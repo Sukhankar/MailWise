@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
+import HistoryIcon from '@mui/icons-material/History';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import {
   HEALTH_URL,
@@ -24,9 +25,11 @@ import {
   SUMMARIZE_URL,
   formatErrorWithRef,
 } from './constants';
+import { addEntry, clearHistory, loadHistory, removeEntry } from './history';
 import { THEME_STORAGE_KEY, getAppTheme, getInitialThemeMode } from './theme';
 import { useStreamingRequest } from './useStreamingRequest';
 import EmailInput from './components/EmailInput';
+import HistoryDrawer from './components/HistoryDrawer';
 import OptionsBar from './components/OptionsBar';
 import ReplyPanel from './components/ReplyPanel';
 import SummaryPanel from './components/SummaryPanel';
@@ -63,6 +66,8 @@ function App() {
   const [leftError, setLeftError] = useState('');
   const [replyError, setReplyError] = useState('');
   const [copiedOpen, setCopiedOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyEntries, setHistoryEntries] = useState(() => loadHistory());
 
   const lastLeftActionRef = useRef(null);
   const lastReplyActionRef = useRef(null);
@@ -113,15 +118,15 @@ function App() {
   useEffect(() => {
     if (!isStreaming) return;
     const handleKeyDown = (e) => {
-      if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('[role="listbox"], .MuiPopover-root, .MuiMenu-root')) {
+      if (e.key !== 'Escape' || e.defaultPrevented || historyOpen) return;
+      if (document.querySelector('[role="listbox"], [role="dialog"], .MuiPopover-root, .MuiMenu-root')) {
         return;
       }
       stop();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isStreaming, stop]);
+  }, [isStreaming, historyOpen, stop]);
 
   const handleCopy = useCallback(async () => {
     lastReplyActionRef.current = { type: 'copy' };
@@ -141,13 +146,26 @@ function App() {
     setGeneratedReply('');
     scrollPanelIfMobile(replyPanelRef);
 
+    let accumulated = '';
     try {
       await stream(
         STREAM_URL,
         { emailContent, tone, length, intent, language },
         {
-          onChunk: (text) => setGeneratedReply((prev) => prev + text),
-          onDone: () => {},
+          onChunk: (text) => {
+            accumulated += text;
+            setGeneratedReply(accumulated);
+          },
+          onDone: () => {
+            setHistoryEntries(
+              addEntry({
+                kind: 'generate',
+                emailContent,
+                reply: accumulated,
+                options: { tone, length, language, intent },
+              }),
+            );
+          },
           onError: (msg) => setLeftError(msg),
         },
       );
@@ -187,6 +205,14 @@ function App() {
             onDone: () => {
               setGeneratedReply(accumulated);
               setRefineDraft('');
+              setHistoryEntries(
+                addEntry({
+                  kind: 'refine',
+                  emailContent,
+                  reply: accumulated,
+                  options: { tone, length, language, intent },
+                }),
+              );
             },
             onError: (msg) => setReplyError(msg),
           },
@@ -196,7 +222,7 @@ function App() {
         setRefining(false);
       }
     },
-    [emailContent, generatedReply, customInstruction, language, stream],
+    [emailContent, generatedReply, customInstruction, tone, length, language, intent, stream],
   );
 
   const handleSummarize = useCallback(async () => {
@@ -253,6 +279,18 @@ function App() {
     }
   };
 
+  const handleRestoreEntry = (entry) => {
+    setEmailContent(entry.emailContent);
+    setTone(entry.options?.tone ?? '');
+    setLength(entry.options?.length ?? '');
+    setLanguage(entry.options?.language ?? 'auto');
+    setIntent(entry.options?.intent ?? '');
+    setGeneratedReply(entry.reply);
+    setLeftError('');
+    setReplyError('');
+    setHistoryOpen(false);
+  };
+
   const displayedReply = refining && refineDraft ? refineDraft : generatedReply;
   const themeLabel = themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
 
@@ -274,11 +312,18 @@ function App() {
           <Typography variant="h5" component="h1">
             MailWise
           </Typography>
-          <Tooltip title={themeLabel}>
-            <IconButton aria-label={themeLabel} onClick={toggleTheme} size="small">
-              {themeMode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
-            </IconButton>
-          </Tooltip>
+          <Stack direction="row" spacing={1} alignItems="center">
+            <Tooltip title="History">
+              <IconButton aria-label="History" onClick={() => setHistoryOpen(true)} size="small">
+                <HistoryIcon />
+              </IconButton>
+            </Tooltip>
+            <Tooltip title={themeLabel}>
+              <IconButton aria-label={themeLabel} onClick={toggleTheme} size="small">
+                {themeMode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+              </IconButton>
+            </Tooltip>
+          </Stack>
         </Stack>
 
         {wakingUp && (
@@ -393,6 +438,16 @@ function App() {
             />
           </Box>
         </Stack>
+
+        <HistoryDrawer
+          open={historyOpen}
+          onClose={() => setHistoryOpen(false)}
+          entries={historyEntries}
+          isStreaming={isStreaming}
+          onSelectEntry={handleRestoreEntry}
+          onDeleteEntry={(id) => setHistoryEntries(removeEntry(id))}
+          onClearAll={() => setHistoryEntries(clearHistory())}
+        />
 
         <Snackbar
           open={copiedOpen}

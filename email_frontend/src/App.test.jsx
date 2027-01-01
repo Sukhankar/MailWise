@@ -1,7 +1,12 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
+import { addEntry, loadHistory } from './history';
+
+beforeEach(() => {
+  localStorage.clear();
+});
 
 afterEach(() => {
   cleanup();
@@ -142,5 +147,91 @@ describe('App', () => {
     listbox.remove();
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(abortSignal.aborted).toBe(true);
+  });
+
+  it('saves complete 3-chunk stream to history and skips failed streams', async () => {
+    const encoder = new TextEncoder();
+    mockHealthOkThen(() => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data:{"text":"One "}\n\n'));
+          controller.enqueue(encoder.encode('data:{"text":"two "}\n\n'));
+          controller.enqueue(encoder.encode('data:{"text":"three"}\n\nevent:done\ndata:{}\n\n'));
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+      );
+    });
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Full email body' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Reply').value).toBe('One two three');
+    });
+    expect(loadHistory()).toHaveLength(1);
+    expect(loadHistory()[0].reply).toBe('One two three');
+    expect(loadHistory()[0].emailContent).toBe('Full email body');
+
+    // Failed stream should not add a second history entry
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      new Response(JSON.stringify({ error: 'Busy' }), {
+        status: 503,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerate' }));
+    await waitFor(() => {
+      expect(screen.getByText('Busy')).toBeTruthy();
+    });
+    expect(loadHistory()).toHaveLength(1);
+  });
+
+  it('restores entry from History drawer, confirms clear, and Esc closes drawer without stopping stream', async () => {
+    addEntry({
+      kind: 'generate',
+      emailContent: 'Saved full email content',
+      reply: 'Saved reply text',
+      options: { tone: 'casual', length: 'short', language: 'hi', intent: 'accept' },
+    });
+
+    let abortSignal;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/health')) {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+      }
+      abortSignal = init?.signal;
+      return new Promise(() => {});
+    });
+
+    render(<App />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(screen.getByText("Opening an entry replaces what's on screen.")).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Saved reply text'));
+    expect(screen.getByLabelText('Email').value).toBe('Saved full email content');
+    expect(screen.getByLabelText('Reply').value).toBe('Saved reply text');
+
+    // Start streaming, open drawer, press Esc -> drawer closes, stream stays active
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+    await waitFor(() => expect(abortSignal).toBeDefined());
+
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    expect(screen.getByText('Saved only in this browser.')).toBeTruthy();
+    fireEvent.keyDown(document.querySelector('[role="presentation"]'), { key: 'Escape' });
+    expect(abortSignal.aborted).toBe(false);
+
+    // Stop stream, reopen drawer, clear with confirmation
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'History' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear history' }));
+    expect(screen.getByText('Delete all saved replies?')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    expect(loadHistory()).toEqual([]);
   });
 });
