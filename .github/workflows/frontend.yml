@@ -34,3 +34,5 @@ jobs:
       - run: npm run lint
       - run: npm test
       - run: npm run build
+        env:
+          VITE_API_URL: https://demo-deployment-latest-9em1.onrender.com/api/email/generate
