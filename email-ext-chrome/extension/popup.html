@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>MailWise settings</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <main class="mw-popup">
+      <h1 class="mw-popup-title">MailWise settings</h1>
+
+      <label class="mw-popup-field">
+        <span>Default tone</span>
+        <select id="tone"></select>
+      </label>
+
+      <label class="mw-popup-field">
+        <span>Default length</span>
+        <select id="length"></select>
+      </label>
+
+      <label class="mw-popup-field">
+        <span>Default language</span>
+        <select id="language"></select>
+      </label>
+
+      <label class="mw-popup-field">
+        <span>Your name</span>
+        <input id="senderName" type="text" maxlength="60" placeholder="Used to sign replies" />
+      </label>
+
+      <div class="mw-popup-footer">
+        <button id="saveBtn" type="button">Save</button>
+        <span id="status" class="mw-popup-status" role="status"></span>
+      </div>
+    </main>
+    <script src="lib.js"></script>
+    <script src="popup.js"></script>
+  </body>
+</html>

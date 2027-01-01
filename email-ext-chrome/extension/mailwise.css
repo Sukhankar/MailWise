@@ -1,0 +1,232 @@
+.mw-controls {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-right: 8px;
+    font-family: "Google Sans", Roboto, Arial, sans-serif;
+}
+
+.mw-split-btn {
+    display: inline-flex;
+    align-items: stretch;
+    border-radius: 18px;
+    overflow: hidden;
+    background-color: #0b57d0;
+    color: #ffffff;
+}
+
+.mw-main-btn,
+.mw-arrow-btn {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 12px;
+    height: 36px;
+}
+
+.mw-arrow-btn {
+    padding: 0 8px;
+    border-left: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+.mw-main-btn:hover,
+.mw-arrow-btn:hover {
+    background-color: rgba(255, 255, 255, 0.12);
+}
+
+.mw-main-btn:disabled,
+.mw-arrow-btn:disabled {
+    opacity: 0.7;
+    cursor: default;
+}
+
+.mw-main-btn:focus-visible,
+.mw-arrow-btn:focus-visible,
+.mw-popover-btn:focus-visible,
+.mw-select:focus-visible,
+.mw-close-btn:focus-visible {
+    outline: 2px solid #1a73e8;
+    outline-offset: 2px;
+}
+
+.mw-spinner {
+    width: 13px;
+    height: 13px;
+    border: 2px solid rgba(255, 255, 255, 0.35);
+    border-top-color: #ffffff;
+    border-radius: 50%;
+    animation: mw-spin 0.8s linear infinite;
+}
+
+@keyframes mw-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+.mw-popover {
+    position: absolute;
+    bottom: 42px;
+    left: 0;
+    z-index: 9999;
+    width: 248px;
+    padding: 12px;
+    border-radius: 8px;
+    background-color: #ffffff;
+    color: #1f1f1f;
+    border: 1px solid #dadce0;
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.16);
+    font-size: 12px;
+}
+
+.mw-popover[hidden] {
+    display: none;
+}
+
+.mw-field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 8px;
+}
+
+.mw-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: #444746;
+}
+
+.mw-select {
+    width: 100%;
+    padding: 5px 8px;
+    border-radius: 4px;
+    border: 1px solid #c4c7c5;
+    background-color: #ffffff;
+    color: #1f1f1f;
+    font-size: 12px;
+}
+
+.mw-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #e0e2e0;
+}
+
+.mw-popover-btn {
+    padding: 5px 10px;
+    border-radius: 4px;
+    border: 1px solid #c4c7c5;
+    background-color: #f8f9fa;
+    color: #1f1f1f;
+    font-size: 12px;
+    cursor: pointer;
+}
+
+.mw-popover-btn:hover {
+    background-color: #e8eaed;
+}
+
+.mw-popover-btn:disabled {
+    opacity: 0.6;
+    cursor: default;
+}
+
+.mw-notice {
+    margin-top: 6px;
+    padding: 6px 10px;
+    border-radius: 4px;
+    background-color: #fce8e6;
+    color: #b3261e;
+    font-size: 12px;
+}
+
+.mw-summary-card {
+    margin: 8px 0;
+    padding: 10px 12px;
+    border-radius: 8px;
+    background-color: #f0f4f9;
+    color: #1f1f1f;
+    border: 1px solid #d3e3fd;
+    font-size: 12px;
+    line-height: 1.4;
+}
+
+.mw-summary-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 4px;
+    font-weight: 600;
+}
+
+.mw-summary-list {
+    margin: 6px 0 0;
+    padding-left: 18px;
+}
+
+.mw-close-btn {
+    border: none;
+    background: transparent;
+    color: inherit;
+    cursor: pointer;
+    font-size: 15px;
+    line-height: 1;
+    padding: 2px 4px;
+}
+
+/* Dark theme overrides when Gmail compose background luminance < 0.5 */
+.mw-dark .mw-split-btn {
+    background-color: #8ab4f8;
+    color: #111418;
+}
+
+.mw-dark .mw-arrow-btn {
+    border-left-color: rgba(17, 20, 24, 0.25);
+}
+
+.mw-dark .mw-spinner {
+    border-color: rgba(17, 20, 24, 0.3);
+    border-top-color: #111418;
+}
+
+.mw-dark .mw-popover,
+.mw-dark .mw-summary-card {
+    background-color: #202124;
+    color: #e8eaed;
+    border-color: #5f6368;
+}
+
+.mw-dark .mw-label {
+    color: #bdc1c6;
+}
+
+.mw-dark .mw-select,
+.mw-dark .mw-popover-btn {
+    background-color: #303134;
+    color: #e8eaed;
+    border-color: #5f6368;
+}
+
+.mw-dark .mw-popover-btn:hover {
+    background-color: #3c4043;
+}
+
+.mw-dark .mw-actions {
+    border-top-color: #3c4043;
+}
+
+.mw-dark .mw-notice {
+    background-color: #410e0b;
+    color: #f2b8b5;
+}

@@ -1,297 +1,407 @@
-import './App.css';
-import { useRef, useState } from 'react';
-import Container from '@mui/material/Container';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Alert,
   Box,
   Button,
-  Chip,
   CircularProgress,
-  FormControl,
-  InputLabel,
-  MenuItem,
-  Select,
+  Container,
+  CssBaseline,
+  IconButton,
+  Paper,
   Snackbar,
   Stack,
-  TextField,
+  ThemeProvider,
+  Tooltip,
   Typography,
 } from '@mui/material';
+import DarkModeIcon from '@mui/icons-material/DarkMode';
+import LightModeIcon from '@mui/icons-material/LightMode';
+import {
+  HEALTH_URL,
+  REFINE_STREAM_URL,
+  SAMPLE_EMAIL,
+  STREAM_URL,
+  SUMMARIZE_URL,
+  formatErrorWithRef,
+} from './constants';
+import { THEME_STORAGE_KEY, getAppTheme, getInitialThemeMode } from './theme';
+import { useStreamingRequest } from './useStreamingRequest';
+import EmailInput from './components/EmailInput';
+import OptionsBar from './components/OptionsBar';
+import ReplyPanel from './components/ReplyPanel';
+import SummaryPanel from './components/SummaryPanel';
 
-const API_URL = import.meta.env.VITE_API_URL;
-const STREAM_URL = `${API_URL}/stream`;
-
-const TONES = [
-  { value: '', label: 'None' },
-  { value: 'professional', label: 'Professional' },
-  { value: 'casual', label: 'Casual' },
-  { value: 'friendly', label: 'Friendly' },
-];
-
-const LENGTHS = [
-  { value: '', label: 'Default' },
-  { value: 'short', label: 'Short' },
-  { value: 'medium', label: 'Medium' },
-  { value: 'detailed', label: 'Detailed' },
-];
-
-const INTENTS = [
-  { value: 'accept', label: 'Accept' },
-  { value: 'decline', label: 'Decline politely' },
-  { value: 'more_info', label: 'Ask for more info' },
-  { value: 'follow_up', label: 'Follow up' },
-];
-
-function parseSseEvent(rawBlock) {
-  let eventName = 'message';
-  const dataLines = [];
-  for (const line of rawBlock.split('\n')) {
-    if (line.startsWith('event:')) {
-      eventName = line.slice(6).trim();
-    } else if (line.startsWith('data:')) {
-      dataLines.push(line.slice(5).trimStart());
-    }
-  }
-  return { eventName, data: dataLines.join('\n') };
+function scrollPanelIfMobile(ref) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+  if (!window.matchMedia('(max-width: 899px)').matches) return;
+  const el = ref.current;
+  if (!el || typeof el.scrollIntoView !== 'function') return;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  el.scrollIntoView({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
 }
 
 function App() {
+  const [themeMode, setThemeMode] = useState(getInitialThemeMode);
+  const theme = useMemo(() => getAppTheme(themeMode), [themeMode]);
+
   const [emailContent, setEmailContent] = useState('');
   const [tone, setTone] = useState('');
   const [length, setLength] = useState('');
   const [intent, setIntent] = useState('');
+  const [language, setLanguage] = useState('auto');
+
   const [generatedReply, setGeneratedReply] = useState('');
+  const [refineDraft, setRefineDraft] = useState('');
+  const [refining, setRefining] = useState(false);
+  const [customMode, setCustomMode] = useState(false);
+  const [customInstruction, setCustomInstruction] = useState('');
+
+  const [summaryResult, setSummaryResult] = useState(null);
+  const [summarizing, setSummarizing] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const [wakingUp, setWakingUp] = useState(false);
+  const [leftError, setLeftError] = useState('');
+  const [replyError, setReplyError] = useState('');
   const [copiedOpen, setCopiedOpen] = useState(false);
-  const abortControllerRef = useRef(null);
 
-  const handleStop = () => {
-    abortControllerRef.current?.abort();
+  const lastLeftActionRef = useRef(null);
+  const lastReplyActionRef = useRef(null);
+  const replyPanelRef = useRef(null);
+  const summaryPanelRef = useRef(null);
+
+  const { stream, stop } = useStreamingRequest();
+  const isStreaming = loading || refining;
+
+  const toggleTheme = () => {
+    setThemeMode((prev) => {
+      const next = prev === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem(THEME_STORAGE_KEY, next);
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
   };
 
-  const handleCopy = async () => {
-    await navigator.clipboard.writeText(generatedReply);
-    setCopiedOpen(true);
-  };
-
-  const handleSubmit = async () => {
-    abortControllerRef.current?.abort();
+  useEffect(() => {
+    let active = true;
     const controller = new AbortController();
-    abortControllerRef.current = controller;
+    const timer = setTimeout(() => {
+      if (active) setWakingUp(true);
+    }, 3000);
 
+    fetch(HEALTH_URL, { signal: controller.signal })
+      .then(() => {
+        if (active) setWakingUp(false);
+      })
+      .catch(() => {
+        // Ignore initial health check failures; user actions surface real errors
+      })
+      .finally(() => {
+        clearTimeout(timer);
+        if (active) setWakingUp(false);
+      });
+
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isStreaming) return;
+    const handleKeyDown = (e) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[role="listbox"], .MuiPopover-root, .MuiMenu-root')) {
+        return;
+      }
+      stop();
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isStreaming, stop]);
+
+  const handleCopy = useCallback(async () => {
+    lastReplyActionRef.current = { type: 'copy' };
+    setReplyError('');
+    try {
+      await navigator.clipboard.writeText(generatedReply);
+      setCopiedOpen(true);
+    } catch {
+      setReplyError('Failed to copy to clipboard. Copy the text manually.');
+    }
+  }, [generatedReply]);
+
+  const handleSubmit = useCallback(async () => {
+    lastLeftActionRef.current = 'generate';
     setLoading(true);
-    setError('');
+    setLeftError('');
     setGeneratedReply('');
+    scrollPanelIfMobile(replyPanelRef);
 
     try {
-      const response = await fetch(STREAM_URL, {
+      await stream(
+        STREAM_URL,
+        { emailContent, tone, length, intent, language },
+        {
+          onChunk: (text) => setGeneratedReply((prev) => prev + text),
+          onDone: () => {},
+          onError: (msg) => setLeftError(msg),
+        },
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [emailContent, tone, length, intent, language, stream]);
+
+  const handleRefine = useCallback(
+    async (action) => {
+      if (action === 'custom' && !customInstruction.trim()) {
+        setCustomMode(true);
+        return;
+      }
+      lastReplyActionRef.current = { type: 'refine', action };
+      setRefining(true);
+      setReplyError('');
+      setRefineDraft('');
+      scrollPanelIfMobile(replyPanelRef);
+
+      let accumulated = '';
+      try {
+        await stream(
+          REFINE_STREAM_URL,
+          {
+            originalEmail: emailContent || undefined,
+            currentReply: generatedReply,
+            action,
+            instruction: action === 'custom' ? customInstruction.trim() : undefined,
+            language,
+          },
+          {
+            onChunk: (text) => {
+              accumulated += text;
+              setRefineDraft(accumulated);
+            },
+            onDone: () => {
+              setGeneratedReply(accumulated);
+              setRefineDraft('');
+            },
+            onError: (msg) => setReplyError(msg),
+          },
+        );
+      } finally {
+        setRefineDraft('');
+        setRefining(false);
+      }
+    },
+    [emailContent, generatedReply, customInstruction, language, stream],
+  );
+
+  const handleSummarize = useCallback(async () => {
+    lastLeftActionRef.current = 'summarize';
+    setSummarizing(true);
+    setLeftError('');
+    setSummaryResult(null);
+
+    try {
+      const response = await fetch(SUMMARIZE_URL, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ emailContent, tone, length, intent }),
-        signal: controller.signal,
+        body: JSON.stringify({ emailContent }),
       });
 
       if (!response.ok) {
         let message = `Server error (status ${response.status}). Please try again.`;
+        let requestId = response.headers.get('X-Request-Id');
         try {
           const errJson = await response.json();
           if (errJson?.error) message = errJson.error;
+          if (errJson?.requestId) requestId = errJson.requestId;
         } catch {
-          // Non-JSON error body; keep status fallback
+          // Non-JSON error body
         }
-        setError(message);
+        setLeftError(formatErrorWithRef(message, requestId));
         return;
       }
 
-      if (!response.body) {
-        setError('Streaming is not supported by this browser.');
-        return;
-      }
-
-      const reader = response.body.getReader();
-      const decoder = new TextDecoder();
-      let buffer = '';
-      let completedCleanly = false;
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true }).replace(/\r\n/g, '\n');
-        const parts = buffer.split('\n\n');
-        buffer = parts.pop() ?? '';
-
-        for (const block of parts) {
-          if (!block.trim()) continue;
-          const { eventName, data } = parseSseEvent(block);
-          if (!data) continue;
-
-          if (eventName === 'done') {
-            completedCleanly = true;
-            return;
-          }
-          const parsed = JSON.parse(data);
-          if (eventName === 'error') {
-            completedCleanly = true;
-            setError(parsed.error || 'Stream error.');
-            return;
-          }
-          if (parsed.text) {
-            setGeneratedReply((prev) => prev + parsed.text);
-          }
-        }
-      }
-
-      if (!completedCleanly) {
-        setError('Connection interrupted — the reply may be incomplete.');
-      }
-    } catch (err) {
-      if (err.name === 'AbortError') {
-        return;
-      }
-      setError('Connection interrupted while generating reply.');
+      const data = await response.json();
+      setSummaryResult(data);
+      setTimeout(() => scrollPanelIfMobile(summaryPanelRef), 0);
+    } catch {
+      setLeftError("Couldn't reach the server. Check your connection and try again.");
     } finally {
-      setLoading(false);
+      setSummarizing(false);
+    }
+  }, [emailContent]);
+
+  const handleRetryLeft = () => {
+    if (lastLeftActionRef.current === 'summarize') {
+      handleSummarize();
+    } else {
+      handleSubmit();
     }
   };
 
+  const handleRetryReply = () => {
+    const last = lastReplyActionRef.current;
+    if (last?.type === 'copy') {
+      handleCopy();
+    } else if (last?.type === 'refine') {
+      handleRefine(last.action);
+    }
+  };
+
+  const displayedReply = refining && refineDraft ? refineDraft : generatedReply;
+  const themeLabel = themeMode === 'dark' ? 'Switch to light mode' : 'Switch to dark mode';
+
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
-      <Typography variant="h4" component="h1" gutterBottom>
-        Email Reply Generator
-      </Typography>
-
-      <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} alignItems="stretch" sx={{ mt: 2 }}>
-        <Box sx={{ flex: 1 }}>
-          <TextField
-            fullWidth
-            multiline
-            rows={8}
-            variant="outlined"
-            label="Original Email Content"
-            value={emailContent}
-            onChange={(e) => setEmailContent(e.target.value)}
-            sx={{ mb: 2 }}
-          />
-
-          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mb: 2 }}>
-            <FormControl fullWidth>
-              <InputLabel id="tone-label">Tone (Optional)</InputLabel>
-              <Select
-                labelId="tone-label"
-                value={tone}
-                label="Tone (Optional)"
-                onChange={(e) => setTone(e.target.value)}
-              >
-                {TONES.map((option) => (
-                  <MenuItem key={option.value || 'none'} value={option.value}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-
-            <FormControl fullWidth>
-              <InputLabel id="length-label">Length (Optional)</InputLabel>
-              <Select
-                labelId="length-label"
-                value={length}
-                label="Length (Optional)"
-                onChange={(e) => setLength(e.target.value)}
-              >
-                {LENGTHS.map((option) => (
-                  <MenuItem key={option.value || 'default'} value={option.value}>
-                    {option.label}
-                  </MenuItem>
-                ))}
-              </Select>
-            </FormControl>
-          </Stack>
-
-          <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap sx={{ mb: 2 }}>
-            {INTENTS.map((item) => (
-              <Chip
-                key={item.value}
-                label={item.label}
-                clickable
-                color={intent === item.value ? 'primary' : 'default'}
-                variant={intent === item.value ? 'filled' : 'outlined'}
-                onClick={() => setIntent((prev) => (prev === item.value ? '' : item.value))}
-              />
-            ))}
-          </Stack>
-
-          <Stack direction="row" spacing={2}>
-            <Button
-              variant="contained"
-              onClick={handleSubmit}
-              disabled={!emailContent || loading}
-              fullWidth
-            >
-              {loading ? <CircularProgress size={24} /> : 'Generate Reply'}
-            </Button>
-            {loading && (
-              <Button variant="outlined" color="error" onClick={handleStop}>
-                Stop
-              </Button>
-            )}
-          </Stack>
-
-          {error && (
-            <Typography color="error" sx={{ mt: 2 }}>
-              {error}
-            </Typography>
-          )}
-        </Box>
-
-        <Box sx={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-          <Typography variant="h6" component="h2" gutterBottom>
-            Generated Reply
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Container
+        maxWidth="xl"
+        sx={{
+          minHeight: '100vh',
+          height: { md: '100vh' },
+          py: 2,
+          px: { xs: 2, sm: 3 },
+          display: 'flex',
+          flexDirection: 'column',
+        }}
+      >
+        <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
+          <Typography variant="h5" component="h1">
+            MailWise
           </Typography>
-          <TextField
-            fullWidth
-            multiline
-            rows={10}
+          <Tooltip title={themeLabel}>
+            <IconButton aria-label={themeLabel} onClick={toggleTheme} size="small">
+              {themeMode === 'dark' ? <LightModeIcon /> : <DarkModeIcon />}
+            </IconButton>
+          </Tooltip>
+        </Stack>
+
+        {wakingUp && (
+          <Alert severity="info" sx={{ mb: 2 }}>
+            Waking up the server — this can take up to a minute on first use
+          </Alert>
+        )}
+
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          spacing={3}
+          alignItems="stretch"
+          sx={{ flex: 1, minHeight: { md: 0 } }}
+        >
+          <Paper
             variant="outlined"
-            placeholder="Your generated reply will stream here..."
-            value={generatedReply}
-            onChange={(e) => setGeneratedReply(e.target.value)}
-          />
-          <Stack
-            direction="row"
-            justifyContent="space-between"
-            alignItems="center"
-            sx={{ mt: 1.5 }}
+            sx={{
+              flex: 1,
+              minHeight: { md: 0 },
+              p: 2.5,
+              display: 'flex',
+              flexDirection: 'column',
+            }}
           >
-            <Typography variant="caption" color="text.secondary">
-              {generatedReply.length} characters
-            </Typography>
+            <EmailInput
+              value={emailContent}
+              onChange={setEmailContent}
+              onSubmit={handleSubmit}
+              onUseSample={() => setEmailContent(SAMPLE_EMAIL)}
+              disabled={isStreaming || summarizing}
+            />
+
+            <OptionsBar
+              tone={tone}
+              onToneChange={setTone}
+              length={length}
+              onLengthChange={setLength}
+              language={language}
+              onLanguageChange={setLanguage}
+              intent={intent}
+              onIntentChange={setIntent}
+            />
+
             <Stack direction="row" spacing={1.5}>
               <Button
-                variant="outlined"
-                onClick={handleCopy}
-                disabled={!generatedReply}
+                variant="contained"
+                onClick={handleSubmit}
+                disabled={!emailContent.trim() || isStreaming || summarizing}
+                fullWidth
               >
-                Copy to Clipboard
+                {loading ? <CircularProgress size={22} color="inherit" /> : 'Generate reply'}
               </Button>
               <Button
                 variant="outlined"
-                onClick={handleSubmit}
-                disabled={!emailContent || loading}
+                onClick={handleSummarize}
+                disabled={!emailContent.trim() || isStreaming || summarizing}
               >
-                Regenerate
+                {summarizing ? <CircularProgress size={20} /> : 'Summarize'}
               </Button>
+              {isStreaming && (
+                <Button variant="outlined" color="error" onClick={stop}>
+                  Stop
+                </Button>
+              )}
             </Stack>
-          </Stack>
-        </Box>
-      </Stack>
 
-      <Snackbar
-        open={copiedOpen}
-        autoHideDuration={2500}
-        onClose={() => setCopiedOpen(false)}
-        message="Copied to clipboard"
-      />
-    </Container>
+            {leftError && (
+              <Alert
+                severity="error"
+                sx={{ mt: 2 }}
+                action={
+                  <Button color="inherit" size="small" onClick={handleRetryLeft}>
+                    Retry
+                  </Button>
+                }
+              >
+                {leftError}
+              </Alert>
+            )}
+          </Paper>
+
+          <Box
+            sx={{
+              flex: 1,
+              minHeight: { md: 0 },
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <SummaryPanel
+              panelRef={summaryPanelRef}
+              summaryResult={summaryResult}
+              onClose={() => setSummaryResult(null)}
+            />
+            <ReplyPanel
+              panelRef={replyPanelRef}
+              generatedReply={generatedReply}
+              displayedReply={displayedReply}
+              onReplyChange={setGeneratedReply}
+              isStreaming={isStreaming}
+              refining={refining}
+              canGenerate={Boolean(emailContent.trim())}
+              onCopy={handleCopy}
+              onRegenerate={handleSubmit}
+              onRefine={handleRefine}
+              customMode={customMode}
+              onToggleCustomMode={() => setCustomMode((prev) => !prev)}
+              customInstruction={customInstruction}
+              onCustomInstructionChange={setCustomInstruction}
+              replyError={replyError}
+              onRetryReply={lastReplyActionRef.current ? handleRetryReply : null}
+            />
+          </Box>
+        </Stack>
+
+        <Snackbar
+          open={copiedOpen}
+          autoHideDuration={2500}
+          onClose={() => setCopiedOpen(false)}
+          message="Copied to clipboard"
+        />
+      </Container>
+    </ThemeProvider>
   );
 }
 

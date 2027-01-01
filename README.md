@@ -32,10 +32,11 @@ AI email reply and draft generator backed by Spring Boot and the Google Gemini A
 
 ```sh
 cd email-writer-sb
-export GEMINI_URL="https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent"
-export GEMINI_KEY="<your-gemini-api-key>"
+cp .env.example .env   # then put your key in .env (it is gitignored)
 ./mvnw spring-boot:run
 ```
+
+Environment variables with the same names override `.env`, which is how Render is configured.
 
 Run the backend test suite:
 
@@ -55,11 +56,11 @@ npm run dev
 
 Update `VITE_API_URL` in `email_frontend/.env` to target a local or deployed backend.
 
-### 3. Chrome Extension (`email-ext-chrome/`)
+### 3. Chrome Extension (`email-ext-chrome/extension/`)
 
 1. Open `chrome://extensions/` and enable **Developer mode**.
-2. Click **Load unpacked** and select `email-ext-chrome/`.
-3. To point the extension at a local backend instead of Render, update `API_URL` at the top of `email-ext-chrome/content.js`.
+2. Click **Load unpacked** and select `email-ext-chrome/extension/`.
+3. To point the extension at a local backend instead of Render, update `API_URL` at the top of `email-ext-chrome/extension/content.js`.
 
 ## Deployment
 
