@@ -15,6 +15,7 @@ import {
   Typography,
 } from '@mui/material';
 import DarkModeIcon from '@mui/icons-material/DarkMode';
+import EditNoteIcon from '@mui/icons-material/EditNote';
 import HistoryIcon from '@mui/icons-material/History';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import {
@@ -26,12 +27,14 @@ import {
   formatErrorWithRef,
 } from './constants';
 import { addEntry, clearHistory, loadHistory, removeEntry } from './history';
+import { loadStyle, saveStyle } from './style';
 import { THEME_STORAGE_KEY, getAppTheme, getInitialThemeMode } from './theme';
 import { useStreamingRequest } from './useStreamingRequest';
 import EmailInput from './components/EmailInput';
 import HistoryDrawer from './components/HistoryDrawer';
 import OptionsBar from './components/OptionsBar';
 import ReplyPanel from './components/ReplyPanel';
+import StyleDialog from './components/StyleDialog';
 import SummaryPanel from './components/SummaryPanel';
 
 function scrollPanelIfMobile(ref) {
@@ -68,6 +71,8 @@ function App() {
   const [copiedOpen, setCopiedOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState(() => loadHistory());
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [userStyle, setUserStyle] = useState(() => loadStyle());
 
   const lastLeftActionRef = useRef(null);
   const lastReplyActionRef = useRef(null);
@@ -150,7 +155,15 @@ function App() {
     try {
       await stream(
         STREAM_URL,
-        { emailContent, tone, length, intent, language },
+        {
+          emailContent,
+          tone,
+          length,
+          intent,
+          language,
+          ...(userStyle.senderName ? { senderName: userStyle.senderName } : {}),
+          ...(userStyle.styleNotes ? { styleNotes: userStyle.styleNotes } : {}),
+        },
         {
           onChunk: (text) => {
             accumulated += text;
@@ -172,7 +185,7 @@ function App() {
     } finally {
       setLoading(false);
     }
-  }, [emailContent, tone, length, intent, language, stream]);
+  }, [emailContent, tone, length, intent, language, userStyle, stream]);
 
   const handleRefine = useCallback(
     async (action) => {
@@ -196,6 +209,8 @@ function App() {
             action,
             instruction: action === 'custom' ? customInstruction.trim() : undefined,
             language,
+            ...(userStyle.senderName ? { senderName: userStyle.senderName } : {}),
+            ...(userStyle.styleNotes ? { styleNotes: userStyle.styleNotes } : {}),
           },
           {
             onChunk: (text) => {
@@ -222,7 +237,7 @@ function App() {
         setRefining(false);
       }
     },
-    [emailContent, generatedReply, customInstruction, tone, length, language, intent, stream],
+    [emailContent, generatedReply, customInstruction, tone, length, language, intent, userStyle, stream],
   );
 
   const handleSummarize = useCallback(async () => {
@@ -313,6 +328,11 @@ function App() {
             MailWise
           </Typography>
           <Stack direction="row" spacing={1} alignItems="center">
+            <Tooltip title="My style">
+              <IconButton aria-label="My style" onClick={() => setStyleOpen(true)} size="small">
+                <EditNoteIcon />
+              </IconButton>
+            </Tooltip>
             <Tooltip title="History">
               <IconButton aria-label="History" onClick={() => setHistoryOpen(true)} size="small">
                 <HistoryIcon />
@@ -365,6 +385,8 @@ function App() {
               onLanguageChange={setLanguage}
               intent={intent}
               onIntentChange={setIntent}
+              hasCustomStyle={Boolean(userStyle.senderName || userStyle.styleNotes)}
+              onEditStyle={() => setStyleOpen(true)}
             />
 
             <Stack direction="row" spacing={1.5}>
@@ -447,6 +469,13 @@ function App() {
           onSelectEntry={handleRestoreEntry}
           onDeleteEntry={(id) => setHistoryEntries(removeEntry(id))}
           onClearAll={() => setHistoryEntries(clearHistory())}
+        />
+
+        <StyleDialog
+          open={styleOpen}
+          initialStyle={userStyle}
+          onClose={() => setStyleOpen(false)}
+          onSave={(nextStyle) => setUserStyle(saveStyle(nextStyle))}
         />
 
         <Snackbar

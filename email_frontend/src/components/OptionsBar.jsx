@@ -1,4 +1,4 @@
-import { Box, Chip, FormControl, InputLabel, MenuItem, Select, Stack, Typography } from '@mui/material';
+import { Box, Chip, FormControl, InputLabel, Link, MenuItem, Select, Stack, Typography } from '@mui/material';
 import { INTENTS, LANGUAGES, LENGTHS, TONES } from '../constants';
 
 export default function OptionsBar({
@@ -10,6 +10,8 @@ export default function OptionsBar({
   onLanguageChange,
   intent,
   onIntentChange,
+  hasCustomStyle,
+  onEditStyle,
 }) {
   return (
     <Box sx={{ mb: 2 }}>
@@ -81,6 +83,15 @@ export default function OptionsBar({
           />
         ))}
       </Stack>
+
+      {hasCustomStyle && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+          Using your style ·{' '}
+          <Link component="button" type="button" variant="caption" onClick={onEditStyle}>
+            Edit
+          </Link>
+        </Typography>
+      )}
     </Box>
   );
 }

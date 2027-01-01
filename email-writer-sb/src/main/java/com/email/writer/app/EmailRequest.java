@@ -65,4 +65,7 @@ public class EmailRequest {
 
     @Size(max = 60, message = "senderName must not exceed 60 characters")
     private String senderName;
+
+    @Size(max = 300, message = "styleNotes must not exceed 300 characters")
+    private String styleNotes;
 }

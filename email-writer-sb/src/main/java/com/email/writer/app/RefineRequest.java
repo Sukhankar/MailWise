@@ -34,6 +34,12 @@ public class RefineRequest {
     )
     private String language;
 
+    @Size(max = 60, message = "senderName must not exceed 60 characters")
+    private String senderName;
+
+    @Size(max = 300, message = "styleNotes must not exceed 300 characters")
+    private String styleNotes;
+
     @AssertTrue(message = "instruction is required when action is custom")
     public boolean isInstructionValid() {
         return !"custom".equals(action) || (instruction != null && !instruction.isBlank());
