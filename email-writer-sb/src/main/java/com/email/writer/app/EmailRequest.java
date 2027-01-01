@@ -5,6 +5,8 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
 
+import java.util.Map;
+
 @Data
 public class EmailRequest {
 
@@ -12,6 +14,20 @@ public class EmailRequest {
     public static final String ALLOWED_LENGTHS = "^(|short|medium|detailed)$";
     public static final String ALLOWED_INTENTS = "^(|accept|decline|more_info|follow_up)$";
     public static final String ALLOWED_MODES = "^(|reply|compose)$";
+    public static final String ALLOWED_LANGUAGES = "^(|auto|en|hi|mr|es|fr|de|pt|ar|ja|zh)$";
+
+    public static final Map<String, String> LANGUAGE_NAMES = Map.of(
+            "en", "English",
+            "hi", "Hindi",
+            "mr", "Marathi",
+            "es", "Spanish",
+            "fr", "French",
+            "de", "German",
+            "pt", "Portuguese",
+            "ar", "Arabic",
+            "ja", "Japanese",
+            "zh", "Chinese"
+    );
 
     @NotBlank(message = "emailContent must not be blank")
     @Size(max = 10000, message = "emailContent must not exceed 10000 characters")
@@ -40,4 +56,13 @@ public class EmailRequest {
             message = "mode must be one of: reply, compose"
     )
     private String mode;
+
+    @Pattern(
+            regexp = ALLOWED_LANGUAGES,
+            message = "language must be one of: auto, en, hi, mr, es, fr, de, pt, ar, ja, zh"
+    )
+    private String language;
+
+    @Size(max = 60, message = "senderName must not exceed 60 characters")
+    private String senderName;
 }

@@ -1,0 +1,146 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import App from './App';
+
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+});
+
+function mockHealthOkThen(nextResponseFactory) {
+  return vi.spyOn(globalThis, 'fetch').mockImplementation((url) => {
+    if (String(url).endsWith('/health')) {
+      return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+    }
+    return nextResponseFactory();
+  });
+}
+
+describe('App', () => {
+  it('shows empty state and fills sample email when clicking Try sample email', () => {
+    mockHealthOkThen(() => Promise.resolve(new Response('', { status: 200 })));
+    render(<App />);
+
+    expect(screen.getByText('Your reply will appear here.')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try sample email' }));
+    const input = screen.getByLabelText('Email');
+    expect(input.value).toContain('Q3 roadmap sync');
+  });
+
+  it('displays backend JSON error with requestId and retries on Retry click', async () => {
+    const encoder = new TextEncoder();
+    let generateCalls = 0;
+    mockHealthOkThen(() => {
+      generateCalls += 1;
+      if (generateCalls === 1) {
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              error: 'The AI service is busy. Please try again in a moment.',
+              requestId: '12345678-abcd-efgh',
+            }),
+            { status: 503, headers: { 'Content-Type': 'application/json' } },
+          ),
+        );
+      }
+      const okStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data:{"text":"Retried reply"}\n\nevent:done\ndata:{}\n\n'));
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(okStream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+      );
+    });
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: 'Can we meet tomorrow?' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('The AI service is busy. Please try again in a moment. (ref: 12345678)'),
+      ).toBeTruthy();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByLabelText('Reply').value).toBe('Retried reply');
+    });
+    expect(generateCalls).toBe(2);
+  });
+
+  it('shows refine error in reply panel and keeps original reply intact', async () => {
+    const encoder = new TextEncoder();
+    mockHealthOkThen(() => {
+      const failStream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data:{"text":"Partial refine"}\n\n'));
+          controller.enqueue(encoder.encode('event:error\ndata:{"error":"The AI service is busy."}\n\n'));
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(failStream, {
+          status: 200,
+          headers: {
+            'Content-Type': 'text/event-stream',
+            'X-Request-Id': 'abcdef12-3456',
+          },
+        }),
+      );
+    });
+
+    render(<App />);
+
+    const replyBox = screen.getByLabelText('Reply');
+    fireEvent.change(replyBox, { target: { value: 'Original user reply' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Shorten' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('The AI service is busy. (ref: abcdef12)')).toBeTruthy();
+    });
+    expect(replyBox.value).toBe('Original user reply');
+  });
+
+  it('supports Ctrl+Enter to generate and ignores Esc when a Select menu is open', async () => {
+    let abortSignal;
+    const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/health')) {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+      }
+      abortSignal = init?.signal;
+      return new Promise(() => {});
+    });
+
+    render(<App />);
+
+    const input = screen.getByLabelText('Email');
+    fireEvent.change(input, { target: { value: 'Hello' } });
+    fireEvent.keyDown(input, { key: 'Enter', ctrlKey: true });
+
+    await waitFor(() => {
+      expect(fetchSpy).toHaveBeenCalledWith(
+        expect.stringContaining('/generate/stream'),
+        expect.any(Object),
+      );
+    });
+
+    const listbox = document.createElement('ul');
+    listbox.setAttribute('role', 'listbox');
+    document.body.appendChild(listbox);
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(abortSignal.aborted).toBe(false);
+
+    listbox.remove();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(abortSignal.aborted).toBe(true);
+  });
+});

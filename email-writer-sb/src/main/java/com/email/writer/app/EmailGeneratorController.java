@@ -19,12 +19,26 @@ public class EmailGeneratorController {
 
     @PostMapping("/generate")
     public ResponseEntity<String> generateEmail(@Valid @RequestBody EmailRequest emailRequest) {
-        String response = emailGeneratorService.generateEmailReply(emailRequest);
-        return ResponseEntity.ok(response);
+        return ResponseEntity.ok(emailGeneratorService.generateEmailReply(emailRequest));
     }
 
     @PostMapping(value = "/generate/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter generateEmailStream(@Valid @RequestBody EmailRequest emailRequest) {
         return emailGeneratorService.streamEmailReply(emailRequest);
+    }
+
+    @PostMapping("/refine")
+    public ResponseEntity<String> refineEmail(@Valid @RequestBody RefineRequest refineRequest) {
+        return ResponseEntity.ok(emailGeneratorService.refineReply(refineRequest));
+    }
+
+    @PostMapping(value = "/refine/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter refineEmailStream(@Valid @RequestBody RefineRequest refineRequest) {
+        return emailGeneratorService.streamRefineReply(refineRequest);
+    }
+
+    @PostMapping("/summarize")
+    public ResponseEntity<SummaryResponse> summarizeEmail(@Valid @RequestBody SummarizeRequest summarizeRequest) {
+        return ResponseEntity.ok(emailGeneratorService.summarizeEmail(summarizeRequest));
     }
 }

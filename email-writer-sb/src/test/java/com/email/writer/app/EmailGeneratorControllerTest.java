@@ -22,11 +22,19 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(EmailGeneratorController.class)
+@WebMvcTest(
+        controllers = EmailGeneratorController.class,
+        properties = {
+                "gemini.api.url=https://example.com/v1beta/models/gemini:generateContent",
+                "gemini.api.key=test-key",
+                "rate-limit.requests-per-minute=1000"
+        }
+)
 class EmailGeneratorControllerTest {
 
     @Autowired
@@ -118,7 +126,7 @@ class EmailGeneratorControllerTest {
                                 {"emailContent":"Hello","tone":"friendly"}
                                 """))
                 .andExpect(status().isBadGateway())
-                .andExpect(jsonPath("$.error").value("Invalid response from upstream AI service"));
+                .andExpect(jsonPath("$.error").value("The AI returned an unexpected response. Please try again."));
     }
 
     @Test
@@ -151,7 +159,7 @@ class EmailGeneratorControllerTest {
                                 {"emailContent":"Hello"}
                                 """))
                 .andExpect(status().isGatewayTimeout())
-                .andExpect(jsonPath("$.error").value("Upstream AI service timed out"));
+                .andExpect(jsonPath("$.error").value("The AI took too long to respond. Please try again."));
     }
 
     @Test
@@ -203,7 +211,7 @@ class EmailGeneratorControllerTest {
     @Test
     void streamsErrorEventOnUpstreamFailure() throws Exception {
         SseEmitter emitter = new SseEmitter(5_000L);
-        emitter.send(SseEmitter.event().name("error").data("{\"error\":\"Upstream AI service error\"}", MediaType.APPLICATION_JSON));
+        emitter.send(SseEmitter.event().name("error").data("{\"error\":\"The AI service returned an error. Please try again.\"}", MediaType.APPLICATION_JSON));
         emitter.complete();
 
         when(emailGeneratorService.streamEmailReply(any())).thenReturn(emitter);
@@ -222,7 +230,51 @@ class EmailGeneratorControllerTest {
                 .getResponse()
                 .getContentAsString();
 
-        assertThat(body).contains("event:error\ndata:{\"error\":\"Upstream AI service error\"}\n\n");
+        assertThat(body).contains("event:error\ndata:{\"error\":\"The AI service returned an error. Please try again.\"}\n\n");
+    }
+
+    @Test
+    void returns503WithRetryAfterWhenGeminiIsBusy() throws Exception {
+        when(emailGeneratorService.generateEmailReply(any()))
+                .thenThrow(new GeminiBusyException(25, new RuntimeException("busy")));
+
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "25"))
+                .andExpect(jsonPath("$.error").value("The AI service is busy. Please try again in a moment."));
+    }
+
+    @Test
+    void returns503WhenDailyQuotaIsReached() throws Exception {
+        when(emailGeneratorService.generateEmailReply(any()))
+                .thenThrow(new DailyQuotaExceededException());
+
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error").value("Daily limit reached. Try again tomorrow."));
+    }
+
+    @Test
+    void returns413WhenRequestTooLargeExceptionIsThrownDuringDeserialization() throws Exception {
+        when(emailGeneratorService.generateEmailReply(any()))
+                .thenThrow(new org.springframework.http.converter.HttpMessageNotReadableException(
+                        "Failed", new RequestTooLargeException(), null));
+
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello"}
+                                """))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(jsonPath("$.error").value("Request body too large."));
     }
 
     @Test
@@ -234,5 +286,92 @@ class EmailGeneratorControllerTest {
                                 """))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("emailContent must not be blank"));
+    }
+
+    @Test
+    void validatesLanguageRefineAndSummarizeInputs() throws Exception {
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello","language":"xx"}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("language must be one of: auto, en, hi, mr, es, fr, de, pt, ar, ja, zh"));
+
+        mockMvc.perform(post("/api/email/refine")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentReply":"Hi","action":"custom","instruction":"   "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("instruction is required when action is custom"));
+
+        mockMvc.perform(post("/api/email/summarize")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"  "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("emailContent must not be blank"));
+
+        String longName = "a".repeat(61);
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"emailContent\":\"Hello\",\"senderName\":\"" + longName + "\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("senderName must not exceed 60 characters"));
+    }
+
+    @Test
+    void streamsRefinedReplyViaSse() throws Exception {
+        SseEmitter emitter = new SseEmitter(5_000L);
+        emitter.send(SseEmitter.event().data("{\"text\":\"Shorter reply.\"}", MediaType.APPLICATION_JSON));
+        emitter.send(SseEmitter.event().name("done").data("{}", MediaType.APPLICATION_JSON));
+        emitter.complete();
+
+        when(emailGeneratorService.streamRefineReply(any())).thenReturn(emitter);
+
+        MvcResult mvcResult = mockMvc.perform(post("/api/email/refine/stream")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"currentReply":"Longer reply","action":"shorten"}
+                                """))
+                .andExpect(request().asyncStarted())
+                .andReturn();
+
+        String body = mockMvc.perform(asyncDispatch(mvcResult))
+                .andExpect(status().isOk())
+                .andReturn()
+                .getResponse()
+                .getContentAsString();
+
+        assertThat(body).contains("data:{\"text\":\"Shorter reply.\"}\n\n");
+        assertThat(body).contains("event:done\ndata:{}\n\n");
+    }
+
+    @Test
+    void summarizesEmailAndMapsBusy503() throws Exception {
+        when(emailGeneratorService.summarizeEmail(any()))
+                .thenReturn(new SummaryResponse("Summary text", java.util.List.of("Item 1")));
+
+        mockMvc.perform(post("/api/email/summarize")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Please do Item 1."}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary").value("Summary text"))
+                .andExpect(jsonPath("$.actionItems[0]").value("Item 1"));
+
+        when(emailGeneratorService.summarizeEmail(any()))
+                .thenThrow(new GeminiBusyException(12, new RuntimeException("busy")));
+
+        mockMvc.perform(post("/api/email/summarize")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Please do Item 1."}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "12"));
     }
 }

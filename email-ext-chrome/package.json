@@ -1,0 +1,12 @@
+{
+  "name": "email-ext-chrome",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0",
+    "vitest": "^3.0.5"
+  }
+}

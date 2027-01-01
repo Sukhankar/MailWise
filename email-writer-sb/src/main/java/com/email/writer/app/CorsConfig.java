@@ -17,16 +17,24 @@ public class CorsConfig {
 
     @Bean
     public FilterRegistrationBean<CorsFilter> corsFilter(@Value("${cors.allowed-origins}") String[] allowedOrigins) {
-        CorsConfiguration config = new CorsConfiguration();
-        config.setAllowedOrigins(Arrays.asList(allowedOrigins));
-        config.setAllowedMethods(List.of("POST", "OPTIONS"));
-        config.setAllowedHeaders(List.of("Content-Type"));
+        List<String> origins = Arrays.asList(allowedOrigins);
+
+        CorsConfiguration apiConfig = new CorsConfiguration();
+        apiConfig.setAllowedOrigins(origins);
+        apiConfig.setAllowedMethods(List.of("POST", "OPTIONS"));
+        apiConfig.setAllowedHeaders(List.of("Content-Type", RequestIdFilter.HEADER_NAME));
+        apiConfig.setExposedHeaders(List.of(RequestIdFilter.HEADER_NAME, "Retry-After"));
+
+        CorsConfiguration healthConfig = new CorsConfiguration();
+        healthConfig.setAllowedOrigins(origins);
+        healthConfig.setAllowedMethods(List.of("GET", "OPTIONS"));
 
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
-        source.registerCorsConfiguration("/api/**", config);
+        source.registerCorsConfiguration("/api/**", apiConfig);
+        source.registerCorsConfiguration("/health", healthConfig);
 
         FilterRegistrationBean<CorsFilter> bean = new FilterRegistrationBean<>(new CorsFilter(source));
-        bean.setOrder(Ordered.HIGHEST_PRECEDENCE);
+        bean.setOrder(Ordered.HIGHEST_PRECEDENCE + 1);
         return bean;
     }
 }

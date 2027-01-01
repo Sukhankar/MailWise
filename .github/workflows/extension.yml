@@ -1,0 +1,34 @@
+name: Extension CI
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "email-ext-chrome/**"
+      - ".github/workflows/extension.yml"
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "email-ext-chrome/**"
+      - ".github/workflows/extension.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: email-ext-chrome
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "lts/*"
+          cache: npm
+          cache-dependency-path: email-ext-chrome/package-lock.json
+      - run: npm ci
+      - run: npm test
