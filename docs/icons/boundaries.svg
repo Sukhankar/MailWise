@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Emails only">
+  <title>Emails only</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .k { stroke-dasharray: 22; animation: k 3s ease-out infinite; }
+    @keyframes k { 0%, 15% { stroke-dashoffset: 22; } 45%, 100% { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#188038"/>
+  <path class="g" d="M28 12l13 5v10c0 8-5.5 14-13 17-7.5-3-13-9-13-17V17z"/>
+  <path class="g k" d="M22 28l4.5 4.5L35 24"/>
+</svg>

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Summarize">
+  <title>Summarize</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .m { animation: m 3.2s ease-out infinite; }
+    .m2 { animation-delay: .5s; } .m3 { animation-delay: 1s; }
+    @keyframes m { 0% { opacity: .25; } 20%, 100% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#00796b"/>
+  <g class="m"><circle class="f" cx="16" cy="19" r="2.5"/><path class="g" d="M23 19h18"/></g>
+  <g class="m m2"><circle class="f" cx="16" cy="28" r="2.5"/><path class="g" d="M23 28h14"/></g>
+  <g class="m m3"><circle class="f" cx="16" cy="37" r="2.5"/><path class="g" d="M23 37h16"/></g>
+</svg>

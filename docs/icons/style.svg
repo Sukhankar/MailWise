@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="My style">
+  <title>My style</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .p { transform-box: fill-box; transform-origin: 80% 80%; animation: p 2.8s ease-in-out infinite; }
+    .u { stroke-dasharray: 20; animation: u 2.8s ease-in-out infinite; }
+    @keyframes p { 0%, 100% { transform: rotate(0deg) translateX(0); } 50% { transform: rotate(-6deg) translateX(-2px); } }
+    @keyframes u { 0% { stroke-dashoffset: 20; } 60%, 100% { stroke-dashoffset: 0; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#6750a4"/>
+  <g class="p"><path class="g" d="M33 14l9 9-17 17-10 1 1-10z"/><path class="g" d="M30 17l9 9"/></g>
+  <path class="g u" d="M14 44h20"/>
+</svg>

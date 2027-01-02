@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy policy – MailWise</title>
+  <meta name="description" content="How MailWise handles your data.">
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <style>
+    :root { color-scheme: light dark; --text: #1f2328; --muted: #57606a; --bg: #ffffff; --line: #d0d7de; --link: #0b57d0; }
+    @media (prefers-color-scheme: dark) {
+      :root { --text: #e6edf3; --muted: #9da7b3; --bg: #0d1117; --line: #30363d; --link: #7cacf8; }
+    }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.6 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    main { max-width: 760px; margin: 0 auto; padding: 48px 24px 64px; }
+    h1 { font-size: 2rem; margin: 0 0 4px; }
+    h2 { font-size: 1.25rem; margin: 36px 0 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+    h3 { font-size: 1rem; margin: 20px 0 4px; }
+    p, li { margin: 8px 0; }
+    ul { padding-left: 22px; }
+    a { color: var(--link); }
+    .meta { color: var(--muted); margin: 0 0 24px; }
+    .summary { border: 1px solid var(--line); border-radius: 10px; padding: 8px 20px; }
+  </style>
+</head>
+<body>
+<main>
+  <h1>Privacy policy</h1>
+  <p class="meta">MailWise · Last updated 2 January 2027</p>
+
+  <p>MailWise writes email replies with AI. It comes as a website (mail-wise.vercel.app) and as a browser extension for Gmail in Microsoft Edge and Google Chrome. This policy explains what data MailWise uses, where it goes and how long it is kept.</p>
+
+  <div class="summary">
+    <h3>In short</h3>
+    <ul>
+      <li>MailWise sends the text of an email to its server only when you click one of its buttons, so that AI can write the reply.</li>
+      <li>The server passes that text to Google's Gemini AI service and sends the result back to you. The MailWise server does not store it.</li>
+      <li>Your settings and reply history stay in your browser.</li>
+      <li>There are no accounts, no cookies, no analytics and no ads. MailWise does not sell or share your data for advertising.</li>
+    </ul>
+  </div>
+
+  <h2>What MailWise sends when you use it</h2>
+  <p>Nothing leaves your device until you click a MailWise button (for example "Generate reply", "AI reply", "Shorten", "3 options" or "Summarize"). Then MailWise sends, over an encrypted connection:</p>
+  <ul>
+    <li><strong>The email text.</strong> On the website, this is the text you pasted. In Gmail, it is the email you are replying to (up to the last three messages of the open thread), or, for a new email, its subject and the notes you typed.</li>
+    <li><strong>The reply being changed</strong>, when you refine a draft, together with any instruction you typed.</li>
+    <li><strong>Your options and style</strong>: tone, length, language and goal, and, if you set them, your name and your notes on how you write.</li>
+  </ul>
+  <p>The Gmail extension only reads the compose window or thread you are working in when you click its button. It does not read your inbox in the background and does not use the Gmail API.</p>
+
+  <h2>How that data is processed</h2>
+  <p>The MailWise server receives the request, adds instructions for the AI and forwards it to the <strong>Google Gemini API</strong>, which writes the reply, refinement, options or summary. The server sends the result back and keeps no copy of the email text, the reply, your name or your style notes. It does not write them to its logs.</p>
+  <p><strong>Google's handling of the text.</strong> MailWise currently uses the free tier of the Gemini API. Under Google's terms for unpaid services, Google may use the text it receives to provide, improve and develop its products, and human reviewers may read it. Do not send emails that contain information you are not comfortable sharing with Google on these terms. See the <a href="https://ai.google.dev/gemini-api/terms">Gemini API terms</a> and the <a href="https://policies.google.com/privacy">Google privacy policy</a>.</p>
+
+  <h2>Technical data</h2>
+  <ul>
+    <li><strong>IP address.</strong> The server uses your IP address to limit how many requests can be made per minute and per day. It is kept in memory only for that time window and is not saved.</li>
+    <li><strong>Request IDs and error logs.</strong> Each request gets a random ID. When something fails, the server logs the ID and the type of error so problems can be investigated. These logs do not contain email text.</li>
+    <li><strong>Hosting providers.</strong> The server runs on <a href="https://render.com/privacy">Render</a> and the website on <a href="https://vercel.com/legal/privacy-policy">Vercel</a>. Like most hosts, they may keep standard access logs (such as IP address, time and page requested) under their own policies.</li>
+    <li><strong>Wake-up request.</strong> When you open a Gmail compose window, the extension may send an empty request to the server so that it is ready sooner. It contains no email content.</li>
+  </ul>
+
+  <h2>What stays in your browser</h2>
+  <ul>
+    <li><strong>Extension settings</strong>: default tone, length, language and goal, your name and your writing notes. They are saved with your browser's extension storage and, if you use browser sync, synced by your browser between your own devices.</li>
+    <li><strong>Website</strong>: your last 20 replies (with the email each answered), your name and writing notes from "My style", and your light or dark theme choice. These are kept in your browser's local storage and are never sent to the server except as part of a request you make.</li>
+  </ul>
+
+  <h2>How long data is kept</h2>
+  <ul>
+    <li>The MailWise server keeps no email content, replies or settings after a request ends.</li>
+    <li>Data in your browser stays until you delete it: use "Clear history" on the website, clear your browser's site data, or remove the extension.</li>
+    <li>Google keeps the text it receives according to its own terms, linked above.</li>
+  </ul>
+
+  <h2>Your choices</h2>
+  <ul>
+    <li>Use MailWise only for emails you are comfortable sending to an AI service.</li>
+    <li>Delete saved replies with "Clear history", or single entries from the History panel.</li>
+    <li>Change or remove your name and writing notes in the extension popup or in "My style".</li>
+    <li>Uninstall the extension at any time to stop it from running in Gmail.</li>
+  </ul>
+
+  <h2>Children</h2>
+  <p>MailWise is not intended for children under 13.</p>
+
+  <h2>Changes to this policy</h2>
+  <p>If MailWise changes how it handles data, this page will be updated and the date at the top will change.</p>
+
+  <h2>Contact</h2>
+  <p>Questions about this policy: [contact email].</p>
+</main>
+</body>
+</html>
