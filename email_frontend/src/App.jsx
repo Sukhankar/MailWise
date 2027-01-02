@@ -20,6 +20,7 @@ import HistoryIcon from '@mui/icons-material/History';
 import LightModeIcon from '@mui/icons-material/LightMode';
 import {
   HEALTH_URL,
+  OPTIONS_URL,
   REFINE_STREAM_URL,
   SAMPLE_EMAIL,
   STREAM_URL,
@@ -64,6 +65,8 @@ function App() {
 
   const [summaryResult, setSummaryResult] = useState(null);
   const [summarizing, setSummarizing] = useState(false);
+  const [replyOptions, setReplyOptions] = useState(null);
+  const [loadingOptions, setLoadingOptions] = useState(false);
   const [loading, setLoading] = useState(false);
   const [wakingUp, setWakingUp] = useState(false);
   const [leftError, setLeftError] = useState('');
@@ -76,11 +79,19 @@ function App() {
 
   const lastLeftActionRef = useRef(null);
   const lastReplyActionRef = useRef(null);
+  const optionsAbortRef = useRef(null);
   const replyPanelRef = useRef(null);
   const summaryPanelRef = useRef(null);
 
   const { stream, stop } = useStreamingRequest();
   const isStreaming = loading || refining;
+  const isBusy = isStreaming || summarizing || loadingOptions;
+
+  useEffect(() => {
+    return () => {
+      optionsAbortRef.current?.abort();
+    };
+  }, []);
 
   const toggleTheme = () => {
     setThemeMode((prev) => {
@@ -145,9 +156,11 @@ function App() {
   }, [generatedReply]);
 
   const handleSubmit = useCallback(async () => {
+    optionsAbortRef.current?.abort();
     lastLeftActionRef.current = 'generate';
     setLoading(true);
     setLeftError('');
+    setReplyOptions(null);
     setGeneratedReply('');
     scrollPanelIfMobile(replyPanelRef);
 
@@ -240,7 +253,84 @@ function App() {
     [emailContent, generatedReply, customInstruction, tone, length, language, intent, userStyle, stream],
   );
 
+  const handleGenerateOptions = useCallback(async () => {
+    optionsAbortRef.current?.abort();
+    const controller = new AbortController();
+    optionsAbortRef.current = controller;
+
+    lastLeftActionRef.current = 'options';
+    setLoadingOptions(true);
+    setLeftError('');
+    setReplyOptions(null);
+    scrollPanelIfMobile(replyPanelRef);
+
+    try {
+      const response = await fetch(OPTIONS_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          emailContent,
+          tone,
+          length,
+          intent,
+          language,
+          ...(userStyle.senderName ? { senderName: userStyle.senderName } : {}),
+          ...(userStyle.styleNotes ? { styleNotes: userStyle.styleNotes } : {}),
+        }),
+        signal: controller.signal,
+      });
+
+      if (controller.signal.aborted) return;
+
+      if (!response.ok) {
+        let message = `Server error (status ${response.status}). Please try again.`;
+        let requestId = response.headers.get('X-Request-Id');
+        try {
+          const errJson = await response.json();
+          if (errJson?.error) message = errJson.error;
+          if (errJson?.requestId) requestId = errJson.requestId;
+        } catch {
+          // Non-JSON error body
+        }
+        if (!controller.signal.aborted) {
+          setLeftError(formatErrorWithRef(message, requestId));
+        }
+        return;
+      }
+
+      const data = await response.json();
+      if (!controller.signal.aborted && Array.isArray(data?.options)) {
+        setReplyOptions(data.options);
+      }
+    } catch (err) {
+      if (err.name === 'AbortError' || controller.signal.aborted) {
+        return;
+      }
+      setLeftError("Couldn't reach the server. Check your connection and try again.");
+    } finally {
+      if (optionsAbortRef.current === controller) {
+        optionsAbortRef.current = null;
+      }
+      setLoadingOptions(false);
+    }
+  }, [emailContent, tone, length, intent, language, userStyle]);
+
+  const handleSelectOption = (optionText) => {
+    setGeneratedReply(optionText);
+    setReplyOptions(null);
+    setReplyError('');
+    setHistoryEntries(
+      addEntry({
+        kind: 'generate',
+        emailContent,
+        reply: optionText,
+        options: { tone, length, language, intent },
+      }),
+    );
+  };
+
   const handleSummarize = useCallback(async () => {
+    optionsAbortRef.current?.abort();
     lastLeftActionRef.current = 'summarize';
     setSummarizing(true);
     setLeftError('');
@@ -280,6 +370,8 @@ function App() {
   const handleRetryLeft = () => {
     if (lastLeftActionRef.current === 'summarize') {
       handleSummarize();
+    } else if (lastLeftActionRef.current === 'options') {
+      handleGenerateOptions();
     } else {
       handleSubmit();
     }
@@ -373,7 +465,7 @@ function App() {
               onChange={setEmailContent}
               onSubmit={handleSubmit}
               onUseSample={() => setEmailContent(SAMPLE_EMAIL)}
-              disabled={isStreaming || summarizing}
+              disabled={isBusy}
             />
 
             <OptionsBar
@@ -393,15 +485,23 @@ function App() {
               <Button
                 variant="contained"
                 onClick={handleSubmit}
-                disabled={!emailContent.trim() || isStreaming || summarizing}
+                disabled={!emailContent.trim() || isBusy}
                 fullWidth
               >
                 {loading ? <CircularProgress size={22} color="inherit" /> : 'Generate reply'}
               </Button>
               <Button
                 variant="outlined"
+                onClick={handleGenerateOptions}
+                disabled={!emailContent.trim() || isBusy}
+                sx={{ whiteSpace: 'nowrap' }}
+              >
+                3 options
+              </Button>
+              <Button
+                variant="outlined"
                 onClick={handleSummarize}
-                disabled={!emailContent.trim() || isStreaming || summarizing}
+                disabled={!emailContent.trim() || isBusy}
               >
                 {summarizing ? <CircularProgress size={20} /> : 'Summarize'}
               </Button>
@@ -447,6 +547,10 @@ function App() {
               onReplyChange={setGeneratedReply}
               isStreaming={isStreaming}
               refining={refining}
+              loadingOptions={loadingOptions}
+              replyOptions={replyOptions}
+              onSelectOption={handleSelectOption}
+              onBackFromOptions={() => setReplyOptions(null)}
               canGenerate={Boolean(emailContent.trim())}
               onCopy={handleCopy}
               onRegenerate={handleSubmit}

@@ -1,6 +1,7 @@
 export const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:8080/api/email/generate';
 export const BASE_API_URL = API_URL.replace(/\/generate$/, '');
 export const STREAM_URL = `${API_URL}/stream`;
+export const OPTIONS_URL = `${API_URL}/options`;
 export const REFINE_STREAM_URL = `${BASE_API_URL}/refine/stream`;
 export const SUMMARIZE_URL = `${BASE_API_URL}/summarize`;
 export const HEALTH_URL = (() => {

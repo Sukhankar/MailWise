@@ -387,4 +387,50 @@ class EmailGeneratorControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Retry-After", "12"));
     }
+
+    @Test
+    void returnsReplyOptionsAndHandlesValidationAndErrors() throws Exception {
+        when(emailGeneratorService.generateReplyOptions(any()))
+                .thenReturn(new ReplyOptionsResponse(java.util.List.of("Opt 1", "Opt 2", "Opt 3")));
+
+        mockMvc.perform(post("/api/email/generate/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Can we meet?"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.options[0]").value("Opt 1"))
+                .andExpect(jsonPath("$.options[1]").value("Opt 2"))
+                .andExpect(jsonPath("$.options[2]").value("Opt 3"));
+
+        mockMvc.perform(post("/api/email/generate/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"   "}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error").value("emailContent must not be blank"));
+
+        when(emailGeneratorService.generateReplyOptions(any()))
+                .thenThrow(new GeminiResponseException("Bad shape"));
+
+        mockMvc.perform(post("/api/email/generate/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello"}
+                                """))
+                .andExpect(status().isBadGateway())
+                .andExpect(jsonPath("$.error").value("The AI returned an unexpected response. Please try again."));
+
+        org.mockito.Mockito.doThrow(new GeminiBusyException(10, new RuntimeException("busy")))
+                .when(emailGeneratorService).generateReplyOptions(any());
+
+        mockMvc.perform(post("/api/email/generate/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Hello"}
+                                """))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(header().string("Retry-After", "10"));
+    }
 }

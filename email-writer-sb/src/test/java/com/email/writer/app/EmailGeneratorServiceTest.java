@@ -445,6 +445,71 @@ class EmailGeneratorServiceTest {
     }
 
     @Test
+    void generatesThreeReplyOptionsWithStructuredSchemaAndTrims() throws Exception {
+        AtomicReference<String> capturedBody = new AtomicReference<>();
+        String geminiJson = """
+                {
+                  "candidates": [
+                    {
+                      "content": {
+                        "parts": [
+                          { "text": "{\\"options\\":[\\"  Direct reply.  \\",\\"Warmer reply.\\",\\"Clarifying question?\\"]}" }
+                        ]
+                      }
+                    }
+                  ]
+                }
+                """;
+        String url = startServer(200, geminiJson, 0, capturedBody, null);
+        EmailGeneratorService service = createServiceWithLimit(url, Duration.ofSeconds(5), 1);
+
+        EmailRequest req = new EmailRequest();
+        req.setEmailContent("Can we meet Thursday?");
+        req.setTone("professional");
+
+        ReplyOptionsResponse result = service.generateReplyOptions(req);
+        assertThat(result.options()).containsExactly("Direct reply.", "Warmer reply.", "Clarifying question?");
+
+        JsonNode sent = objectMapper.readTree(capturedBody.get());
+        String systemText = sent.path("systemInstruction").path("parts").path(0).path("text").asText();
+        assertThat(systemText).contains("Write exactly three replies.");
+        JsonNode optionsSchema = sent.path("generationConfig").path("responseSchema").path("properties").path("options");
+        assertThat(optionsSchema.path("minItems").asInt()).isEqualTo(3);
+        assertThat(optionsSchema.path("maxItems").asInt()).isEqualTo(3);
+
+        // Consumed 1 quota unit -> second call fails
+        assertThatThrownBy(() -> service.generateReplyOptions(req))
+                .isInstanceOf(DailyQuotaExceededException.class);
+    }
+
+    @Test
+    void throwsGeminiResponseExceptionOnInvalidReplyOptionsShapes() throws Exception {
+        String twoOptions = """
+                { "candidates": [ { "content": { "parts": [ { "text": "{\\"options\\":[\\"One\\",\\"Two\\"]}" } ] } } ] }
+                """;
+        String url2 = startServer(200, twoOptions, 0, null, null);
+        EmailRequest req = new EmailRequest();
+        req.setEmailContent("Hello");
+        assertThatThrownBy(() -> createService(url2, Duration.ofSeconds(5)).generateReplyOptions(req))
+                .isInstanceOf(GeminiResponseException.class);
+        server.stop(0);
+
+        String blankOption = """
+                { "candidates": [ { "content": { "parts": [ { "text": "{\\"options\\":[\\"One\\",\\"   \\",\\"Three\\"]}" } ] } } ] }
+                """;
+        String urlBlank = startServer(200, blankOption, 0, null, null);
+        assertThatThrownBy(() -> createService(urlBlank, Duration.ofSeconds(5)).generateReplyOptions(req))
+                .isInstanceOf(GeminiResponseException.class);
+        server.stop(0);
+
+        String tooLong = "x".repeat(5001);
+        String longOption = "{ \"candidates\": [ { \"content\": { \"parts\": [ { \"text\": \"{\\\"options\\\":[\\\"One\\\",\\\"Two\\\",\\\"" + tooLong + "\\\"]}\" } ] } } ] }";
+        String urlLong = startServer(200, longOption, 0, null, null);
+        assertThatThrownBy(() -> createService(urlLong, Duration.ofSeconds(5)).generateReplyOptions(req))
+                .isInstanceOf(GeminiResponseException.class);
+    }
+
+    @Test
     void summarizesStructuredOutputAndValidatesShape() throws Exception {
         AtomicReference<String> capturedBody = new AtomicReference<>();
         String geminiJson = """
