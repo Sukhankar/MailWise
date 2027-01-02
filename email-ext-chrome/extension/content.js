@@ -1,7 +1,10 @@
 const BASE_API_URL = 'https://demo-deployment-latest-9em1.onrender.com/api/email';
+const HEALTH_URL = `${new URL(BASE_API_URL).origin}/health`;
 const STREAM_URL = `${BASE_API_URL}/generate/stream`;
 const REFINE_URL = `${BASE_API_URL}/refine`;
 const SUMMARIZE_URL = `${BASE_API_URL}/summarize`;
+
+const healthPinger = MailWiseLib.createHealthPinger(HEALTH_URL, (...args) => fetch(...args));
 
 let currentSettings = { ...MailWiseLib.DEFAULT_SETTINGS };
 const activeInstances = new Set();
@@ -61,18 +64,26 @@ function applyDarkTheme(targetEl, composeRoot) {
     }
 }
 
-function showInlineNotice(toolbar, composeRoot, message, variant = 'error') {
+function showInlineNotice(toolbar, composeRoot, message, { variant = 'error', autoRemoveMs = 5000 } = {}) {
     const container = toolbar.parentElement;
-    if (!container) return;
-    const existing = container.querySelector('.mw-notice');
-    if (existing) existing.remove();
+    if (!container) return null;
+    container.querySelectorAll('.mw-notice').forEach((el) => el.remove());
 
     const notice = document.createElement('div');
     notice.className = variant === 'neutral' ? 'mw-notice mw-notice-neutral' : 'mw-notice';
     applyDarkTheme(notice, composeRoot);
     notice.textContent = message;
     container.appendChild(notice);
-    setTimeout(() => notice.remove(), 5000);
+    if (autoRemoveMs > 0) {
+        setTimeout(() => {
+            if (notice.isConnected) notice.remove();
+        }, autoRemoveMs);
+    }
+    return notice;
+}
+
+function clearNotices(toolbar) {
+    toolbar.parentElement?.querySelectorAll('.mw-notice').forEach((el) => el.remove());
 }
 
 function showSummaryCard(toolbar, composeRoot, summaryData) {
@@ -145,6 +156,7 @@ function injectControls(toolbar) {
     if (!composeRoot || toolbar.querySelector('.mw-controls')) {
         return;
     }
+    healthPinger.ping();
 
     const controls = document.createElement('div');
     controls.className = 'mw-controls';
@@ -285,27 +297,52 @@ function injectControls(toolbar) {
         isBusy = true;
         arrowBtn.disabled = true;
         setMainButtonState(mainBtn, true, 'Generating...');
+        clearNotices(toolbar);
+
+        let slowNotice = null;
+        let slowTimer = setTimeout(() => {
+            slowTimer = null;
+            if (composeRoot.isConnected) {
+                slowNotice = showInlineNotice(
+                    toolbar,
+                    composeRoot,
+                    'Waking up the server. This can take up to a minute.',
+                    { variant: 'neutral', autoRemoveMs: 0 },
+                );
+            }
+        }, 5000);
+
+        const clearSlowNotice = () => {
+            if (slowTimer !== null) {
+                clearTimeout(slowTimer);
+                slowTimer = null;
+            }
+            if (slowNotice) {
+                slowNotice.remove();
+                slowNotice = null;
+            }
+        };
 
         let accumulated = '';
         try {
             const response = await fetch(STREAM_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                    emailContent: context.emailContent,
-                    mode: context.mode,
+                body: JSON.stringify(MailWiseLib.buildGenerateBody(context, {
                     tone: toneField.select.value,
                     length: lengthField.select.value,
                     language: languageField.select.value,
-                    intent: goalField.select.value,
-                    senderName: currentSettings.senderName || undefined,
-                }),
+                    goal: goalField.select.value,
+                    senderName: currentSettings.senderName,
+                    styleNotes: currentSettings.styleNotes,
+                })),
             });
 
             if (!response.ok) {
+                clearSlowNotice();
                 const errInfo = await parseErrorResponse(response);
                 if (errInfo.outOfScope) {
-                    showInlineNotice(toolbar, composeRoot, errInfo.message, 'neutral');
+                    showInlineNotice(toolbar, composeRoot, errInfo.message, { variant: 'neutral' });
                     return;
                 }
                 throw new Error(errInfo.message);
@@ -326,18 +363,31 @@ function injectControls(toolbar) {
                 const events = parser.feed(decoder.decode(value, { stream: true }));
                 for (const evt of events) {
                     if (evt.type === 'done') {
+                        clearSlowNotice();
                         MailWiseLib.insertGeneratedReply(composeBox, accumulated, document, { dispatchInput: true });
                         setMainButtonState(mainBtn, false, 'Regenerate');
+                        const placeholders = MailWiseLib.findPlaceholders(accumulated);
+                        if (placeholders.length > 0) {
+                            showInlineNotice(
+                                toolbar,
+                                composeRoot,
+                                MailWiseLib.formatPlaceholderNotice(placeholders),
+                                { variant: 'neutral', autoRemoveMs: 0 },
+                            );
+                        }
                         return;
                     }
                     if (evt.type === 'error') {
+                        clearSlowNotice();
                         throw new Error(MailWiseLib.formatErrorWithRef(evt.error, streamRequestId));
                     }
                     if (evt.type === 'out_of_scope') {
-                        showInlineNotice(toolbar, composeRoot, evt.message, 'neutral');
+                        clearSlowNotice();
+                        showInlineNotice(toolbar, composeRoot, evt.message, { variant: 'neutral' });
                         return;
                     }
                     if (evt.type === 'text') {
+                        clearSlowNotice();
                         accumulated += evt.text;
                         MailWiseLib.insertGeneratedReply(composeBox, accumulated, document, { dispatchInput: false });
                     }
@@ -345,6 +395,7 @@ function injectControls(toolbar) {
             }
 
             if (!parser.isCompletedCleanly()) {
+                clearSlowNotice();
                 if (accumulated) {
                     MailWiseLib.insertGeneratedReply(composeBox, accumulated, document, { dispatchInput: true });
                 }
@@ -353,9 +404,11 @@ function injectControls(toolbar) {
                 );
             }
         } catch (err) {
+            clearSlowNotice();
             showInlineNotice(toolbar, composeRoot, err.message || 'The AI service returned an error. Please try again.');
             setMainButtonState(mainBtn, false, accumulated ? 'Regenerate' : 'AI reply');
         } finally {
+            clearSlowNotice();
             isBusy = false;
             arrowBtn.disabled = false;
             if (mainBtn.disabled) {
@@ -374,32 +427,71 @@ function injectControls(toolbar) {
         isBusy = true;
         arrowBtn.disabled = true;
         setMainButtonState(mainBtn, true, 'Refining...');
+        clearNotices(toolbar);
+
+        let slowNotice = null;
+        let slowTimer = setTimeout(() => {
+            slowTimer = null;
+            if (composeRoot.isConnected) {
+                slowNotice = showInlineNotice(
+                    toolbar,
+                    composeRoot,
+                    'Waking up the server. This can take up to a minute.',
+                    { variant: 'neutral', autoRemoveMs: 0 },
+                );
+            }
+        }, 5000);
+
+        const clearSlowNotice = () => {
+            if (slowTimer !== null) {
+                clearTimeout(slowTimer);
+                slowTimer = null;
+            }
+            if (slowNotice) {
+                slowNotice.remove();
+                slowNotice = null;
+            }
+        };
 
         try {
             const context = MailWiseLib.buildRequestContext(composeRoot, document);
             const response = await fetch(REFINE_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
+                body: JSON.stringify(MailWiseLib.buildRefineBody({
                     originalEmail: context?.mode === 'reply' ? context.emailContent : undefined,
                     currentReply: aiBlock.textContent,
                     action,
                     language: languageField.select.value,
-                }),
+                    senderName: currentSettings.senderName,
+                    styleNotes: currentSettings.styleNotes,
+                })),
             });
+            clearSlowNotice();
             if (!response.ok) {
                 const errInfo = await parseErrorResponse(response);
                 if (errInfo.outOfScope) {
-                    showInlineNotice(toolbar, composeRoot, errInfo.message, 'neutral');
+                    showInlineNotice(toolbar, composeRoot, errInfo.message, { variant: 'neutral' });
                     return;
                 }
                 throw new Error(errInfo.message);
             }
             const refinedText = await response.text();
             MailWiseLib.insertGeneratedReply(composeBox, refinedText, document, { dispatchInput: true });
+            const placeholders = MailWiseLib.findPlaceholders(refinedText);
+            if (placeholders.length > 0) {
+                showInlineNotice(
+                    toolbar,
+                    composeRoot,
+                    MailWiseLib.formatPlaceholderNotice(placeholders),
+                    { variant: 'neutral', autoRemoveMs: 0 },
+                );
+            }
         } catch (err) {
+            clearSlowNotice();
             showInlineNotice(toolbar, composeRoot, err.message || 'The AI service returned an error. Please try again.');
         } finally {
+            clearSlowNotice();
             isBusy = false;
             arrowBtn.disabled = false;
             setMainButtonState(mainBtn, false, 'Regenerate');

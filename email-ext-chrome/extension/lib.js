@@ -41,9 +41,12 @@
         language: 'auto',
         goal: '',
         senderName: '',
+        styleNotes: '',
     };
 
     const MAX_SENDER_NAME_LENGTH = 60;
+    const MAX_STYLE_NOTES_LENGTH = 300;
+    const PLACEHOLDER_REGEX = /\[([^[\]\r\n]{1,40})\](?!\()/g;
 
     const GMAIL_SELECTORS = {
         // Popup compose or popped-out reply dialog container
@@ -75,13 +78,85 @@
         const senderName = typeof input.senderName === 'string'
             ? input.senderName.trim().slice(0, MAX_SENDER_NAME_LENGTH)
             : DEFAULT_SETTINGS.senderName;
+        const styleNotes = typeof input.styleNotes === 'string'
+            ? input.styleNotes.trim().slice(0, MAX_STYLE_NOTES_LENGTH)
+            : DEFAULT_SETTINGS.styleNotes;
         return {
             tone: isAllowedValue(TONES, input.tone) ? input.tone : DEFAULT_SETTINGS.tone,
             length: isAllowedValue(LENGTHS, input.length) ? input.length : DEFAULT_SETTINGS.length,
             language: isAllowedValue(LANGUAGES, input.language) ? input.language : DEFAULT_SETTINGS.language,
             goal: isAllowedValue(GOALS, input.goal) ? input.goal : DEFAULT_SETTINGS.goal,
             senderName,
+            styleNotes,
         };
+    }
+
+    function buildGenerateBody(context, { tone, length, language, goal, senderName, styleNotes }) {
+        const body = {
+            emailContent: context.emailContent,
+            mode: context.mode,
+            tone,
+            length,
+            language,
+            intent: goal,
+        };
+        const trimmedName = typeof senderName === 'string' ? senderName.trim() : '';
+        if (trimmedName) body.senderName = trimmedName;
+        const trimmedStyle = typeof styleNotes === 'string' ? styleNotes.trim() : '';
+        if (trimmedStyle) body.styleNotes = trimmedStyle;
+        return body;
+    }
+
+    function buildRefineBody({ originalEmail, currentReply, action, language, senderName, styleNotes }) {
+        const body = {
+            currentReply,
+            action,
+            language,
+        };
+        if (originalEmail) body.originalEmail = originalEmail;
+        const trimmedName = typeof senderName === 'string' ? senderName.trim() : '';
+        if (trimmedName) body.senderName = trimmedName;
+        const trimmedStyle = typeof styleNotes === 'string' ? styleNotes.trim() : '';
+        if (trimmedStyle) body.styleNotes = trimmedStyle;
+        return body;
+    }
+
+    function createHealthPinger(healthUrl, fetchFn, { intervalMs = 5 * 60 * 1000, nowFn = Date.now } = {}) {
+        let lastPingAt = -Infinity;
+        return {
+            ping() {
+                const now = nowFn();
+                if (now - lastPingAt < intervalMs) {
+                    return false;
+                }
+                lastPingAt = now;
+                Promise.resolve(fetchFn(healthUrl, { method: 'GET', credentials: 'omit' })).catch(() => {});
+                return true;
+            },
+        };
+    }
+
+    function findPlaceholders(text) {
+        if (typeof text !== 'string' || !text) {
+            return [];
+        }
+        const seen = new Set();
+        for (const match of text.matchAll(PLACEHOLDER_REGEX)) {
+            if (!match[1].trim()) continue;
+            seen.add(match[0]);
+        }
+        return Array.from(seen);
+    }
+
+    function formatPlaceholderNotice(placeholders) {
+        if (!Array.isArray(placeholders) || placeholders.length === 0) {
+            return '';
+        }
+        const count = placeholders.length;
+        const noun = count === 1 ? 'placeholder' : 'placeholders';
+        const listed = placeholders.slice(0, 5).join(', ');
+        const extra = count > 5 ? ` and ${count - 5} more` : '';
+        return `Fill in ${count} ${noun} before sending: ${listed}${extra}`;
     }
 
     function formatErrorWithRef(message, requestId) {
@@ -284,9 +359,15 @@
         GOALS,
         DEFAULT_SETTINGS,
         MAX_SENDER_NAME_LENGTH,
+        MAX_STYLE_NOTES_LENGTH,
         GMAIL_SELECTORS,
         MAX_THREAD_MESSAGES,
         mergeSettings,
+        buildGenerateBody,
+        buildRefineBody,
+        createHealthPinger,
+        findPlaceholders,
+        formatPlaceholderNotice,
         formatErrorWithRef,
         parseErrorPayload,
         createSseParser,
