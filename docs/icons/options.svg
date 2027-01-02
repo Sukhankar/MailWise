@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Three options">
+  <title>Three options</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .c { animation: c 3.6s ease-in-out infinite; }
+    .c2 { animation-delay: .4s; } .c3 { animation-delay: .8s; }
+    @keyframes c { 0%, 100% { opacity: .45; } 25% { opacity: 1; } 50% { opacity: .45; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#3949ab"/>
+  <rect class="g c" x="11" y="15" width="9" height="26" rx="2.5"/>
+  <rect class="g c c2" x="23.5" y="15" width="9" height="26" rx="2.5"/>
+  <rect class="g c c3" x="36" y="15" width="9" height="26" rx="2.5"/>
+</svg>

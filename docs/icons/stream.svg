@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Live reply">
+  <title>Live reply</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .t { transform-box: fill-box; transform-origin: left center; animation: t 3s ease-out infinite; }
+    .t2 { animation-delay: .35s; } .t3 { animation-delay: .7s; }
+    @keyframes t { 0% { transform: scaleX(0); } 30%, 100% { transform: scaleX(1); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#1a73e8"/>
+  <path class="g t" d="M14 19h28"/>
+  <path class="g t t2" d="M14 28h22"/>
+  <path class="g t t3" d="M14 37h14"/>
+</svg>

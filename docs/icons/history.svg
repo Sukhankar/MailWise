@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="History">
+  <title>History</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .h { transform-origin: 28px 28px; animation: h 6s linear infinite; }
+    @keyframes h { to { transform: rotate(360deg); } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#455a64"/>
+  <circle class="g" cx="28" cy="28" r="15"/>
+  <path class="g" d="M28 20v8l5 3"/>
+  <circle class="f h" cx="28" cy="13" r="2.2"/>
+</svg>

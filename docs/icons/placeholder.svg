@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Placeholders">
+  <title>Placeholders</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .d { transform-box: fill-box; transform-origin: center; animation: d 1.8s ease-in-out infinite; }
+    @keyframes d { 0%, 100% { transform: scale(.7); opacity: .6; } 50% { transform: scale(1.15); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#b26a00"/>
+  <path class="g" d="M21 15h-6v26h6"/>
+  <path class="g" d="M35 15h6v26h-6"/>
+  <circle class="f d" cx="28" cy="28" r="3.5"/>
+</svg>

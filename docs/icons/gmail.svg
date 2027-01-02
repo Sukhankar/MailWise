@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 56 56" width="56" height="56" role="img" aria-label="Gmail extension">
+  <title>Gmail extension</title>
+  <style>
+    .g { fill: none; stroke: #ffffff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .f { fill: #ffffff; }
+    .s { transform-box: fill-box; transform-origin: center; animation: s 2.4s ease-in-out infinite; }
+    @keyframes s { 0%, 100% { transform: scale(.6) rotate(0deg); opacity: .5; } 50% { transform: scale(1) rotate(20deg); opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+  <rect width="56" height="56" rx="14" fill="#c5221f"/>
+  <rect class="g" x="11" y="17" width="28" height="22" rx="3"/>
+  <path class="g" d="M11.5 19.5L25 29l13.5-9.5"/>
+  <path class="f s" d="M44 11l1.6 3.9 3.9 1.6-3.9 1.6L44 22l-1.6-3.9-3.9-1.6 3.9-1.6z"/>
+</svg>
