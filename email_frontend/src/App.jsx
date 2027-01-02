@@ -68,6 +68,7 @@ function App() {
   const [replyOptions, setReplyOptions] = useState(null);
   const [loadingOptions, setLoadingOptions] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [slowResponse, setSlowResponse] = useState(false);
   const [wakingUp, setWakingUp] = useState(false);
   const [leftError, setLeftError] = useState('');
   const [replyError, setReplyError] = useState('');
@@ -80,6 +81,7 @@ function App() {
   const lastLeftActionRef = useRef(null);
   const lastReplyActionRef = useRef(null);
   const optionsAbortRef = useRef(null);
+  const slowTimerRef = useRef(null);
   const replyPanelRef = useRef(null);
   const summaryPanelRef = useRef(null);
 
@@ -87,9 +89,34 @@ function App() {
   const isStreaming = loading || refining;
   const isBusy = isStreaming || summarizing || loadingOptions;
 
+  const clearSlowTimer = useCallback(() => {
+    if (slowTimerRef.current !== null) {
+      clearTimeout(slowTimerRef.current);
+      slowTimerRef.current = null;
+    }
+    setSlowResponse(false);
+  }, []);
+
+  const startSlowTimer = useCallback(() => {
+    clearSlowTimer();
+    slowTimerRef.current = setTimeout(() => {
+      slowTimerRef.current = null;
+      setSlowResponse(true);
+    }, 5000);
+  }, [clearSlowTimer]);
+
+  const handleStop = useCallback(() => {
+    clearSlowTimer();
+    stop();
+  }, [clearSlowTimer, stop]);
+
   useEffect(() => {
     return () => {
       optionsAbortRef.current?.abort();
+      if (slowTimerRef.current !== null) {
+        clearTimeout(slowTimerRef.current);
+        slowTimerRef.current = null;
+      }
     };
   }, []);
 
@@ -138,11 +165,11 @@ function App() {
       if (document.querySelector('[role="listbox"], [role="dialog"], .MuiPopover-root, .MuiMenu-root')) {
         return;
       }
-      stop();
+      handleStop();
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isStreaming, historyOpen, stop]);
+  }, [isStreaming, historyOpen, handleStop]);
 
   const handleCopy = useCallback(async () => {
     lastReplyActionRef.current = { type: 'copy' };
@@ -163,6 +190,7 @@ function App() {
     setReplyOptions(null);
     setGeneratedReply('');
     scrollPanelIfMobile(replyPanelRef);
+    startSlowTimer();
 
     let accumulated = '';
     try {
@@ -179,6 +207,7 @@ function App() {
         },
         {
           onChunk: (text) => {
+            clearSlowTimer();
             accumulated += text;
             setGeneratedReply(accumulated);
           },
@@ -196,9 +225,10 @@ function App() {
         },
       );
     } finally {
+      clearSlowTimer();
       setLoading(false);
     }
-  }, [emailContent, tone, length, intent, language, userStyle, stream]);
+  }, [emailContent, tone, length, intent, language, userStyle, stream, startSlowTimer, clearSlowTimer]);
 
   const handleRefine = useCallback(
     async (action) => {
@@ -211,6 +241,7 @@ function App() {
       setReplyError('');
       setRefineDraft('');
       scrollPanelIfMobile(replyPanelRef);
+      startSlowTimer();
 
       let accumulated = '';
       try {
@@ -227,6 +258,7 @@ function App() {
           },
           {
             onChunk: (text) => {
+              clearSlowTimer();
               accumulated += text;
               setRefineDraft(accumulated);
             },
@@ -246,11 +278,12 @@ function App() {
           },
         );
       } finally {
+        clearSlowTimer();
         setRefineDraft('');
         setRefining(false);
       }
     },
-    [emailContent, generatedReply, customInstruction, tone, length, language, intent, userStyle, stream],
+    [emailContent, generatedReply, customInstruction, tone, length, language, intent, userStyle, stream, startSlowTimer, clearSlowTimer],
   );
 
   const handleGenerateOptions = useCallback(async () => {
@@ -263,6 +296,7 @@ function App() {
     setLeftError('');
     setReplyOptions(null);
     scrollPanelIfMobile(replyPanelRef);
+    startSlowTimer();
 
     try {
       const response = await fetch(OPTIONS_URL, {
@@ -310,10 +344,11 @@ function App() {
     } finally {
       if (optionsAbortRef.current === controller) {
         optionsAbortRef.current = null;
+        clearSlowTimer();
       }
       setLoadingOptions(false);
     }
-  }, [emailContent, tone, length, intent, language, userStyle]);
+  }, [emailContent, tone, length, intent, language, userStyle, startSlowTimer, clearSlowTimer]);
 
   const handleSelectOption = (optionText) => {
     setGeneratedReply(optionText);
@@ -506,7 +541,7 @@ function App() {
                 {summarizing ? <CircularProgress size={20} /> : 'Summarize'}
               </Button>
               {isStreaming && (
-                <Button variant="outlined" color="error" onClick={stop}>
+                <Button variant="outlined" color="error" onClick={handleStop}>
                   Stop
                 </Button>
               )}
@@ -547,6 +582,7 @@ function App() {
               onReplyChange={setGeneratedReply}
               isStreaming={isStreaming}
               refining={refining}
+              slowResponse={slowResponse}
               loadingOptions={loadingOptions}
               replyOptions={replyOptions}
               onSelectOption={handleSelectOption}

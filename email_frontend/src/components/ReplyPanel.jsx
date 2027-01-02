@@ -20,6 +20,7 @@ export default function ReplyPanel({
   onReplyChange,
   isStreaming,
   refining,
+  slowResponse,
   loadingOptions,
   replyOptions,
   onSelectOption,
@@ -104,6 +105,11 @@ export default function ReplyPanel({
           flexDirection: 'column',
         }}
       >
+        {slowResponse && (
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>
+            Waking up the server. This can take up to a minute.
+          </Typography>
+        )}
         {loadingOptions ? (
           <Stack
             alignItems="center"
