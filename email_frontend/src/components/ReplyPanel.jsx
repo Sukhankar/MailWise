@@ -34,6 +34,7 @@ export default function ReplyPanel({
   customInstruction,
   onCustomInstructionChange,
   replyError,
+  outOfScopeMessage,
   onRetryReply,
 }) {
   const showEmpty = !displayedReply && !isStreaming && !loadingOptions && !replyOptions;
@@ -186,6 +187,12 @@ export default function ReplyPanel({
           </>
         )}
       </Box>
+
+      {outOfScopeMessage && (
+        <Alert severity="info" sx={{ mt: 2 }}>
+          {outOfScopeMessage}
+        </Alert>
+      )}
 
       {replyError && (
         <Alert

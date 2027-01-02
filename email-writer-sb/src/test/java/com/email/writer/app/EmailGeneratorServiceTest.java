@@ -701,6 +701,105 @@ class EmailGeneratorServiceTest {
                 .hasCauseInstanceOf(ReadTimeoutException.class);
     }
 
+    @Test
+    void throwsOutOfScopeExceptionOnSyncGenerateRefineAndOptions() throws Exception {
+        String markerJson = """
+                { "candidates": [ { "content": { "parts": [ { "text": "\\nMAILWISE_OUT_OF_SCOPE." } ] } } ] }
+                """;
+        String url = startServer(200, markerJson, 0, null, null);
+        EmailGeneratorService service = createServiceWithLimit(url, Duration.ofSeconds(5), 1);
+
+        EmailRequest req = new EmailRequest();
+        req.setEmailContent("Which AI are you?");
+        assertThatThrownBy(() -> service.generateEmailReply(req))
+                .isInstanceOf(OutOfScopeException.class);
+        // Consumed 1 quota unit
+        assertThatThrownBy(() -> service.generateEmailReply(req))
+                .isInstanceOf(DailyQuotaExceededException.class);
+
+        server.stop(0);
+        String optionsJson = """
+                { "candidates": [ { "content": { "parts": [ { "text": "{\\"options\\":[\\"Reply 1\\",\\"MAILWISE_OUT_OF_SCOPE\\",\\"Reply 3\\"]}" } ] } } ] }
+                """;
+        String optionsUrl = startServer(200, optionsJson, 0, null, null);
+        EmailGeneratorService optionsService = createService(optionsUrl, Duration.ofSeconds(5));
+        assertThatThrownBy(() -> optionsService.generateReplyOptions(req))
+                .isInstanceOf(OutOfScopeException.class);
+
+        server.stop(0);
+        String refineUrl = startServer(200, markerJson, 0, null, null);
+        EmailGeneratorService refineService = createService(refineUrl, Duration.ofSeconds(5));
+        RefineRequest refineReq = new RefineRequest();
+        refineReq.setCurrentReply("Hi there");
+        refineReq.setAction("custom");
+        refineReq.setInstruction("Write a python script");
+        assertThatThrownBy(() -> refineService.refineReply(refineReq))
+                .isInstanceOf(OutOfScopeException.class);
+    }
+
+    @Test
+    void streamsOutOfScopeEventWhenMarkerIsSplitAcrossChunksAndStreamsNormalMailwisePrefix() throws Exception {
+        server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        AtomicReference<String[]> chunksRef = new AtomicReference<>(new String[] { "MAIL", "WISE_OUT", "_OF_SCOPE\n" });
+        server.createContext("/v1beta/models/gemini:streamGenerateContent", exchange -> {
+            exchange.getResponseHeaders().add("Content-Type", "text/event-stream");
+            exchange.sendResponseHeaders(200, 0);
+            try (OutputStream os = exchange.getResponseBody()) {
+                for (String chunk : chunksRef.get()) {
+                    String payload = "data: {\"candidates\":[{\"content\":{\"parts\":[{\"text\":"
+                            + objectMapper.writeValueAsString(chunk) + "}]}}]}\n\n";
+                    os.write(payload.getBytes(StandardCharsets.UTF_8));
+                    os.flush();
+                }
+            }
+        });
+        server.start();
+        String url = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1beta/models/gemini:generateContent";
+        EmailGeneratorService service = createService(url, Duration.ofSeconds(5));
+
+        List<String> rawEvents = runStreamForRawEvents(service, "Which AI are you?");
+        assertThat(rawEvents).anyMatch(e -> e.contains("event:out_of_scope"));
+        assertThat(rawEvents).anyMatch(e -> e.contains(OutOfScopeException.MESSAGE));
+        assertThat(rawEvents).noneMatch(e -> e.contains("MAILWISE_OUT_OF_SCOPE"));
+        assertThat(rawEvents).noneMatch(e -> e.contains("event:done"));
+        assertThat(rawEvents).noneMatch(e -> e.contains("event:error"));
+
+        chunksRef.set(new String[] { "\nMAILWISE_OUT_OF_SCOPE." });
+        List<String> dotEvents = runStreamForRawEvents(service, "Tell me a joke");
+        assertThat(dotEvents).anyMatch(e -> e.contains("event:out_of_scope"));
+        assertThat(dotEvents).noneMatch(e -> e.contains("event:done"));
+
+        chunksRef.set(new String[] { "MAILWISE ", "is great for replies." });
+        List<String> normalEvents = runStreamForRawEvents(service, "Can we sync?");
+        assertThat(normalEvents).noneMatch(e -> e.contains("event:out_of_scope"));
+        assertThat(normalEvents).anyMatch(e -> e.contains("MAILWISE "));
+        assertThat(normalEvents).anyMatch(e -> e.contains("is great for replies."));
+        assertThat(normalEvents).anyMatch(e -> e.contains("event:done"));
+    }
+
+    private List<String> runStreamForRawEvents(EmailGeneratorService service, String emailContent) throws InterruptedException {
+        List<String> events = new ArrayList<>();
+        CountDownLatch doneLatch = new CountDownLatch(1);
+        SseEmitter emitter = new SseEmitter(5_000L) {
+            @Override
+            public void send(SseEventBuilder builder) {
+                StringBuilder sb = new StringBuilder();
+                builder.build().forEach(part -> sb.append(part.getData()));
+                events.add(sb.toString());
+            }
+
+            @Override
+            public void complete() {
+                doneLatch.countDown();
+            }
+        };
+        EmailRequest request = new EmailRequest();
+        request.setEmailContent(emailContent);
+        service.streamEmailReply(request, emitter);
+        assertThat(doneLatch.await(5, TimeUnit.SECONDS)).isTrue();
+        return events;
+    }
+
     private EmailGeneratorService createService(String url, Duration responseTimeout) {
         return createServiceWithLimit(url, responseTimeout, 1000);
     }

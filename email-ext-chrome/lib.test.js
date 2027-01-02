@@ -7,6 +7,7 @@ const {
   DEFAULT_SETTINGS,
   GMAIL_SELECTORS,
   mergeSettings,
+  parseErrorPayload,
   createSseParser,
   isDarkBackground,
   findComposeRoot,
@@ -177,5 +178,27 @@ describe('MailWiseLib Gmail DOM helpers', () => {
     expect(hasComposeWithoutToolbar(document)).toBe(true);
     document.body.innerHTML = `<div role="textbox" g_editable="true"></div><div class="btC"></div>`;
     expect(hasComposeWithoutToolbar(document)).toBe(false);
+  });
+
+  it('parses out_of_scope SSE event and 422 out_of_scope error payload', () => {
+    const parser = createSseParser();
+    expect(parser.feed('event:out_of_scope\ndata:{"message":"I am MailWise."}\n\n')).toEqual([
+      { type: 'out_of_scope', message: 'I am MailWise.' },
+    ]);
+    expect(parser.isCompletedCleanly()).toBe(true);
+
+    expect(
+      parseErrorPayload(422, { code: 'out_of_scope', error: 'I am MailWise.', requestId: '12345678' }, '12345678'),
+    ).toEqual({
+      outOfScope: true,
+      message: 'I am MailWise.',
+    });
+
+    expect(
+      parseErrorPayload(503, { error: 'Busy', requestId: '12345678-abcd' }, '12345678-abcd'),
+    ).toEqual({
+      outOfScope: false,
+      message: 'Busy (ref: 12345678)',
+    });
   });
 });

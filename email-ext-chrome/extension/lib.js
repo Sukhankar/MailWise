@@ -89,6 +89,17 @@
         return `${message} (ref: ${String(requestId).slice(0, 8)})`;
     }
 
+    function parseErrorPayload(status, errBody, requestId) {
+        if (status === 422 && errBody?.code === 'out_of_scope' && errBody?.error) {
+            return { outOfScope: true, message: errBody.error };
+        }
+        const message = errBody?.error || `Request failed (${status}). Please try again.`;
+        return {
+            outOfScope: false,
+            message: formatErrorWithRef(message, errBody?.requestId || requestId),
+        };
+    }
+
     function parseSseEvent(rawBlock) {
         let eventName = 'message';
         const dataLines = [];
@@ -127,6 +138,11 @@
                     if (eventName === 'error') {
                         completedCleanly = true;
                         events.push({ type: 'error', error: parsed.error || 'Stream error.' });
+                        break;
+                    }
+                    if (eventName === 'out_of_scope') {
+                        completedCleanly = true;
+                        events.push({ type: 'out_of_scope', message: parsed.message || '' });
                         break;
                     }
                     if (parsed.text) {
@@ -272,6 +288,7 @@
         MAX_THREAD_MESSAGES,
         mergeSettings,
         formatErrorWithRef,
+        parseErrorPayload,
         createSseParser,
         isDarkBackground,
         findComposeRoot,

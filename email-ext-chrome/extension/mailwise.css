@@ -151,6 +151,12 @@
     font-size: 12px;
 }
 
+.mw-notice-neutral {
+    background-color: #f0f4f9;
+    color: #1f1f1f;
+    border: 1px solid #d3e3fd;
+}
+
 .mw-summary-card {
     margin: 8px 0;
     padding: 10px 12px;
@@ -229,4 +235,10 @@
 .mw-dark .mw-notice {
     background-color: #410e0b;
     color: #f2b8b5;
+}
+
+.mw-dark .mw-notice-neutral {
+    background-color: #202124;
+    color: #e8eaed;
+    border-color: #5f6368;
 }
