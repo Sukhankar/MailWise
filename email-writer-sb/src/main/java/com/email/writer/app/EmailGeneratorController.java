@@ -27,6 +27,11 @@ public class EmailGeneratorController {
         return emailGeneratorService.streamEmailReply(emailRequest);
     }
 
+    @PostMapping("/generate/options")
+    public ResponseEntity<ReplyOptionsResponse> generateEmailOptions(@Valid @RequestBody EmailRequest emailRequest) {
+        return ResponseEntity.ok(emailGeneratorService.generateReplyOptions(emailRequest));
+    }
+
     @PostMapping("/refine")
     public ResponseEntity<String> refineEmail(@Valid @RequestBody RefineRequest refineRequest) {
         return ResponseEntity.ok(emailGeneratorService.refineReply(refineRequest));

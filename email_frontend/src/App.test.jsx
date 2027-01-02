@@ -281,4 +281,102 @@ describe('App', () => {
     fireEvent.click(screen.getByRole('button', { name: 'My style' }));
     expect(screen.getByLabelText('Your name').value).toBe('Alex');
   });
+
+  it('renders 3 options, picks one into reply + history, omits empty style, and supports Retry', async () => {
+    const encoder = new TextEncoder();
+    const capturedBodies = [];
+    let optionCalls = 0;
+
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/health')) {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+      }
+      if (String(url).endsWith('/generate/options')) {
+        capturedBodies.push(JSON.parse(init.body));
+        optionCalls += 1;
+        if (optionCalls === 1) {
+          return Promise.resolve(
+            new Response(
+              JSON.stringify({ error: 'The AI service returned an error. Please try again.', requestId: 'opt12345-9999' }),
+              { status: 502, headers: { 'Content-Type': 'application/json' } },
+            ),
+          );
+        }
+        return Promise.resolve(
+          new Response(JSON.stringify({ options: ['Direct reply.', 'Warm reply.', 'Question?'] }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          }),
+        );
+      }
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(encoder.encode('data:{"text":"Streamed"}\n\nevent:done\ndata:{}\n\n'));
+          controller.close();
+        },
+      });
+      return Promise.resolve(new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
+    });
+
+    render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Meeting?' } });
+    fireEvent.click(screen.getByRole('button', { name: '3 options' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('The AI service returned an error. Please try again. (ref: opt12345)')).toBeTruthy();
+    });
+    expect(loadHistory()).toEqual([]);
+    expect('senderName' in capturedBodies[0]).toBe(false);
+    expect('styleNotes' in capturedBodies[0]).toBe(false);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    await waitFor(() => {
+      expect(screen.getByText('Option 1')).toBeTruthy();
+      expect(screen.getByText('Option 2')).toBeTruthy();
+      expect(screen.getByText('Option 3')).toBeTruthy();
+    });
+    expect(optionCalls).toBe(2);
+    expect(loadHistory()).toEqual([]);
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Use this' })[1]);
+    expect(screen.getByLabelText('Reply').value).toBe('Warm reply.');
+    expect(loadHistory()).toHaveLength(1);
+    expect(loadHistory()[0].reply).toBe('Warm reply.');
+  });
+
+  it('aborts pending options request on unmount and ignores late response', async () => {
+    let resolveLateOptions;
+    let optionsSignal;
+    vi.spyOn(globalThis, 'fetch').mockImplementation((url, init) => {
+      if (String(url).endsWith('/health')) {
+        return Promise.resolve(new Response(JSON.stringify({ status: 'ok' }), { status: 200 }));
+      }
+      optionsSignal = init?.signal;
+      return new Promise((resolve) => {
+        resolveLateOptions = resolve;
+      });
+    });
+
+    const { unmount } = render(<App />);
+
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Hello' } });
+    fireEvent.click(screen.getByRole('button', { name: '3 options' }));
+    await waitFor(() => expect(resolveLateOptions).toBeDefined());
+
+    expect(screen.getByRole('button', { name: 'Generate reply' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Summarize' }).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: '3 options' }).disabled).toBe(true);
+
+    unmount();
+    expect(optionsSignal.aborted).toBe(true);
+
+    resolveLateOptions(
+      new Response(JSON.stringify({ options: ['Stale 1', 'Stale 2', 'Stale 3'] }), {
+        status: 200,
+        headers: { 'Content-Type': 'application/json' },
+      }),
+    );
+    await Promise.resolve();
+  });
 });

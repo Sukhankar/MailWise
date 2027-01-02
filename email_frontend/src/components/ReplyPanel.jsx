@@ -2,6 +2,7 @@ import {
   Alert,
   Box,
   Button,
+  CircularProgress,
   IconButton,
   Paper,
   Stack,
@@ -19,6 +20,10 @@ export default function ReplyPanel({
   onReplyChange,
   isStreaming,
   refining,
+  loadingOptions,
+  replyOptions,
+  onSelectOption,
+  onBackFromOptions,
   canGenerate,
   onCopy,
   onRegenerate,
@@ -30,7 +35,7 @@ export default function ReplyPanel({
   replyError,
   onRetryReply,
 }) {
-  const showEmpty = !displayedReply && !isStreaming;
+  const showEmpty = !displayedReply && !isStreaming && !loadingOptions && !replyOptions;
 
   return (
     <Paper
@@ -49,37 +54,44 @@ export default function ReplyPanel({
         <Typography variant="h6" component="h2">
           Reply
         </Typography>
-        {isStreaming && (
-          <Box
-            component="span"
-            aria-label="Streaming response"
-            sx={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: 0.75,
-              color: 'primary.main',
-              fontSize: '0.8rem',
-              fontWeight: 500,
-              '@keyframes blinkCursor': {
-                '0%, 100%': { opacity: 1 },
-                '50%': { opacity: 0 },
-              },
-              '& .typing-cursor': {
-                display: 'inline-block',
-                width: '2px',
-                height: '1em',
-                bgcolor: 'primary.main',
-                animation: 'blinkCursor 1s steps(1) infinite',
-                '@media (prefers-reduced-motion: reduce)': {
-                  animation: 'none',
+        <Stack direction="row" spacing={1} alignItems="center">
+          {replyOptions && !loadingOptions && (
+            <Button size="small" variant="text" onClick={onBackFromOptions}>
+              Back
+            </Button>
+          )}
+          {isStreaming && (
+            <Box
+              component="span"
+              aria-label="Streaming response"
+              sx={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 0.75,
+                color: 'primary.main',
+                fontSize: '0.8rem',
+                fontWeight: 500,
+                '@keyframes blinkCursor': {
+                  '0%, 100%': { opacity: 1 },
+                  '50%': { opacity: 0 },
                 },
-              },
-            }}
-          >
-            Streaming
-            <span className="typing-cursor" aria-hidden="true" />
-          </Box>
-        )}
+                '& .typing-cursor': {
+                  display: 'inline-block',
+                  width: '2px',
+                  height: '1em',
+                  bgcolor: 'primary.main',
+                  animation: 'blinkCursor 1s steps(1) infinite',
+                  '@media (prefers-reduced-motion: reduce)': {
+                    animation: 'none',
+                  },
+                },
+              }}
+            >
+              Streaming
+              <span className="typing-cursor" aria-hidden="true" />
+            </Box>
+          )}
+        </Stack>
       </Stack>
 
       <Box
@@ -92,44 +104,80 @@ export default function ReplyPanel({
           flexDirection: 'column',
         }}
       >
-        <TextField
-          fullWidth
-          multiline
-          minRows={6}
-          variant="outlined"
-          value={displayedReply}
-          onChange={(e) => onReplyChange(e.target.value)}
-          inputProps={{ 'aria-label': 'Reply', readOnly: refining }}
-          sx={{
-            flex: 1,
-            display: 'flex',
-            flexDirection: 'column',
-            '& .MuiInputBase-root': {
-              flex: 1,
-              alignItems: 'flex-start',
-            },
-            '& textarea': {
-              height: '100% !important',
-              overflow: 'auto !important',
-            },
-          }}
-        />
-        {showEmpty && (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{
-              position: 'absolute',
-              top: '50%',
-              left: '50%',
-              transform: 'translate(-50%, -50%)',
-              pointerEvents: 'none',
-              textAlign: 'center',
-              px: 2,
-            }}
+        {loadingOptions ? (
+          <Stack
+            alignItems="center"
+            justifyContent="center"
+            spacing={1.5}
+            sx={{ flex: 1, minHeight: 200 }}
           >
-            Your reply will appear here.
-          </Typography>
+            <CircularProgress size={24} />
+            <Typography variant="body2" color="text.secondary">
+              Generating three options...
+            </Typography>
+          </Stack>
+        ) : Array.isArray(replyOptions) ? (
+          <Stack spacing={1.5}>
+            {replyOptions.map((optionText, idx) => (
+              <Paper key={idx} variant="outlined" sx={{ p: 2 }}>
+                <Typography variant="subtitle2" gutterBottom>
+                  Option {idx + 1}
+                </Typography>
+                <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', mb: 1.5 }}>
+                  {optionText}
+                </Typography>
+                <Button
+                  size="small"
+                  variant="outlined"
+                  onClick={() => onSelectOption(optionText)}
+                >
+                  Use this
+                </Button>
+              </Paper>
+            ))}
+          </Stack>
+        ) : (
+          <>
+            <TextField
+              fullWidth
+              multiline
+              minRows={6}
+              variant="outlined"
+              value={displayedReply}
+              onChange={(e) => onReplyChange(e.target.value)}
+              inputProps={{ 'aria-label': 'Reply', readOnly: refining }}
+              sx={{
+                flex: 1,
+                display: 'flex',
+                flexDirection: 'column',
+                '& .MuiInputBase-root': {
+                  flex: 1,
+                  alignItems: 'flex-start',
+                },
+                '& textarea': {
+                  height: '100% !important',
+                  overflow: 'auto !important',
+                },
+              }}
+            />
+            {showEmpty && (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{
+                  position: 'absolute',
+                  top: '50%',
+                  left: '50%',
+                  transform: 'translate(-50%, -50%)',
+                  pointerEvents: 'none',
+                  textAlign: 'center',
+                  px: 2,
+                }}
+              >
+                Your reply will appear here.
+              </Typography>
+            )}
+          </>
         )}
       </Box>
 
@@ -149,7 +197,7 @@ export default function ReplyPanel({
         </Alert>
       )}
 
-      {generatedReply && (
+      {generatedReply && !loadingOptions && !replyOptions && (
         <>
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5 }}>
             <Typography variant="caption" color="text.secondary">
