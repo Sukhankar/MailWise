@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import App from './App';
 import { addEntry, loadHistory } from './history';
 
@@ -378,5 +378,65 @@ describe('App', () => {
       }),
     );
     await Promise.resolve();
+  });
+
+  it('shows waking-up line after 5s with no chunk, hides it on first chunk, and skips it if chunk arrives before 5s', async () => {
+    vi.useFakeTimers();
+    try {
+      const encoder = new TextEncoder();
+      let streamController;
+      let callCount = 0;
+
+      mockHealthOkThen(() => {
+        callCount += 1;
+        const stream = new ReadableStream({
+          start(controller) {
+            streamController = controller;
+          },
+        });
+        return Promise.resolve(
+          new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+        );
+      });
+
+      render(<App />);
+      fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Hello' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4900);
+      });
+      expect(screen.queryByText('Waking up the server. This can take up to a minute.')).toBeNull();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(100);
+      });
+      expect(screen.getByText('Waking up the server. This can take up to a minute.')).toBeTruthy();
+
+      await act(async () => {
+        streamController.enqueue(encoder.encode('data:{"text":"First chunk"}\n\nevent:done\ndata:{}\n\n'));
+        streamController.close();
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(screen.queryByText('Waking up the server. This can take up to a minute.')).toBeNull();
+      expect(screen.getByLabelText('Reply').value).toBe('First chunk');
+
+      fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.queryByText('Waking up the server. This can take up to a minute.')).toBeNull();
+
+      await act(async () => {
+        streamController.enqueue(encoder.encode('data:{"text":"Fast chunk"}\n\nevent:done\ndata:{}\n\n'));
+        streamController.close();
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(callCount).toBe(2);
+      expect(screen.queryByText('Waking up the server. This can take up to a minute.')).toBeNull();
+      expect(screen.getByLabelText('Reply').value).toBe('Fast chunk');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
