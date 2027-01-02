@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -7,6 +7,11 @@ const {
   DEFAULT_SETTINGS,
   GMAIL_SELECTORS,
   mergeSettings,
+  buildGenerateBody,
+  buildRefineBody,
+  createHealthPinger,
+  findPlaceholders,
+  formatPlaceholderNotice,
   parseErrorPayload,
   createSseParser,
   isDarkBackground,
@@ -154,6 +159,7 @@ describe('MailWiseLib Gmail DOM helpers', () => {
       language: 'xx',
       goal: 'accept',
       senderName: '  ' + 'a'.repeat(70) + '  ',
+      styleNotes: '  ' + 'b'.repeat(320) + '  ',
     });
     expect(merged).toEqual({
       tone: 'professional',
@@ -161,7 +167,9 @@ describe('MailWiseLib Gmail DOM helpers', () => {
       language: 'auto',
       goal: 'accept',
       senderName: 'a'.repeat(60),
+      styleNotes: 'b'.repeat(300),
     });
+    expect(mergeSettings({ styleNotes: 123 }).styleNotes).toBe('');
   });
 
   it('detects dark background luminance and selector health', () => {
@@ -200,5 +208,80 @@ describe('MailWiseLib Gmail DOM helpers', () => {
       outOfScope: false,
       message: 'Busy (ref: 12345678)',
     });
+  });
+
+  it('builds generate and refine bodies omitting empty senderName and styleNotes', () => {
+    const emptyGen = buildGenerateBody(
+      { emailContent: 'Hi', mode: 'reply' },
+      { tone: 'professional', length: '', language: 'auto', goal: '', senderName: '   ', styleNotes: '' },
+    );
+    expect('senderName' in emptyGen).toBe(false);
+    expect('styleNotes' in emptyGen).toBe(false);
+
+    const fullGen = buildGenerateBody(
+      { emailContent: 'Hi', mode: 'reply' },
+      { tone: 'casual', length: 'short', language: 'en', goal: 'accept', senderName: ' Alex ', styleNotes: ' Brief ' },
+    );
+    expect(fullGen.senderName).toBe('Alex');
+    expect(fullGen.styleNotes).toBe('Brief');
+
+    const emptyRef = buildRefineBody({
+      currentReply: 'Hello',
+      action: 'shorten',
+      language: 'auto',
+      senderName: '',
+      styleNotes: '  ',
+    });
+    expect('senderName' in emptyRef).toBe(false);
+    expect('styleNotes' in emptyRef).toBe(false);
+
+    const fullRef = buildRefineBody({
+      originalEmail: 'Orig',
+      currentReply: 'Hello',
+      action: 'more_formal',
+      language: 'en',
+      senderName: 'Alex',
+      styleNotes: 'Formal',
+    });
+    expect(fullRef.senderName).toBe('Alex');
+    expect(fullRef.styleNotes).toBe('Formal');
+  });
+
+  it('throttles /health pings to once every 5 minutes per tab', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(1_000_000);
+      const fetchFn = vi.fn(() => Promise.reject(new Error('offline')));
+      const pinger = createHealthPinger('https://example.invalid/health', fetchFn);
+
+      expect(pinger.ping()).toBe(true);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      expect(fetchFn).toHaveBeenCalledWith('https://example.invalid/health', {
+        method: 'GET',
+        credentials: 'omit',
+      });
+
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      expect(pinger.ping()).toBe(false);
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+
+      vi.advanceTimersByTime(60 * 1000);
+      expect(pinger.ping()).toBe(true);
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('matches web UI placeholder extraction and formatting rules', () => {
+    const over40 = `[${'a'.repeat(41)}]`;
+    const exact40 = `[${'b'.repeat(40)}]`;
+    const text = `Hi [name], [] [   ] [link](https://x.com) [a\nb] ${over40} ${exact40} [name]`;
+    expect(findPlaceholders(text)).toEqual(['[name]', exact40]);
+    expect(formatPlaceholderNotice([])).toBe('');
+    expect(formatPlaceholderNotice(['[a]'])).toBe('Fill in 1 placeholder before sending: [a]');
+    expect(formatPlaceholderNotice(['[a]', '[b]', '[c]', '[d]', '[e]', '[f]'])).toBe(
+      'Fill in 6 placeholders before sending: [a], [b], [c], [d], [e] and 1 more',
+    );
   });
 });

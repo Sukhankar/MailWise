@@ -28,12 +28,22 @@ body {
 }
 
 .mw-popup-field select,
-.mw-popup-field input {
+.mw-popup-field input,
+.mw-popup-field textarea {
     padding: 6px 8px;
     border-radius: 4px;
     border: 1px solid #c4c7c5;
     font-size: 13px;
     font-family: inherit;
+    resize: vertical;
+}
+
+.mw-popup-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 400;
+    color: #5f6368;
 }
 
 .mw-popup-footer {
