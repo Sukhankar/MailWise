@@ -439,4 +439,53 @@ describe('App', () => {
       vi.useRealTimers();
     }
   });
+
+  it('shows info alert and saves nothing to history on out_of_scope stream event and 422 response', async () => {
+    const encoder = new TextEncoder();
+    const outMsg = "I'm MailWise, an AI assistant that writes email replies.";
+    let mode = 'stream';
+    mockHealthOkThen(() => {
+      if (mode === 'stream') {
+        const stream = new ReadableStream({
+          start(controller) {
+            controller.enqueue(
+              encoder.encode(`event:out_of_scope\ndata:${JSON.stringify({ message: outMsg })}\n\n`),
+            );
+            controller.close();
+          },
+        });
+        return Promise.resolve(
+          new Response(stream, {
+            status: 200,
+            headers: { 'Content-Type': 'text/event-stream', 'X-Request-Id': '11223344-5566' },
+          }),
+        );
+      }
+      return Promise.resolve(
+        new Response(
+          JSON.stringify({ error: outMsg, code: 'out_of_scope', requestId: '11223344-5566' }),
+          { status: 422, headers: { 'Content-Type': 'application/json' } },
+        ),
+      );
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Which AI are you?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(outMsg)).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(screen.queryByText(/ref:/)).toBeNull();
+    expect(loadHistory()).toEqual([]);
+
+    mode = 'options';
+    fireEvent.click(screen.getByRole('button', { name: '3 options' }));
+    await waitFor(() => {
+      expect(screen.getByText(outMsg)).toBeTruthy();
+    });
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+    expect(loadHistory()).toEqual([]);
+  });
 });

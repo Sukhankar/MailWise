@@ -72,6 +72,7 @@ function App() {
   const [wakingUp, setWakingUp] = useState(false);
   const [leftError, setLeftError] = useState('');
   const [replyError, setReplyError] = useState('');
+  const [outOfScopeMessage, setOutOfScopeMessage] = useState('');
   const [copiedOpen, setCopiedOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyEntries, setHistoryEntries] = useState(() => loadHistory());
@@ -187,6 +188,7 @@ function App() {
     lastLeftActionRef.current = 'generate';
     setLoading(true);
     setLeftError('');
+    setOutOfScopeMessage('');
     setReplyOptions(null);
     setGeneratedReply('');
     scrollPanelIfMobile(replyPanelRef);
@@ -222,6 +224,7 @@ function App() {
             );
           },
           onError: (msg) => setLeftError(msg),
+          onOutOfScope: (msg) => setOutOfScopeMessage(msg),
         },
       );
     } finally {
@@ -239,6 +242,7 @@ function App() {
       lastReplyActionRef.current = { type: 'refine', action };
       setRefining(true);
       setReplyError('');
+      setOutOfScopeMessage('');
       setRefineDraft('');
       scrollPanelIfMobile(replyPanelRef);
       startSlowTimer();
@@ -275,6 +279,7 @@ function App() {
               );
             },
             onError: (msg) => setReplyError(msg),
+            onOutOfScope: (msg) => setOutOfScopeMessage(msg),
           },
         );
       } finally {
@@ -294,6 +299,7 @@ function App() {
     lastLeftActionRef.current = 'options';
     setLoadingOptions(true);
     setLeftError('');
+    setOutOfScopeMessage('');
     setReplyOptions(null);
     scrollPanelIfMobile(replyPanelRef);
     startSlowTimer();
@@ -321,6 +327,12 @@ function App() {
         let requestId = response.headers.get('X-Request-Id');
         try {
           const errJson = await response.json();
+          if (response.status === 422 && errJson?.code === 'out_of_scope' && errJson?.error) {
+            if (!controller.signal.aborted) {
+              setOutOfScopeMessage(errJson.error);
+            }
+            return;
+          }
           if (errJson?.error) message = errJson.error;
           if (errJson?.requestId) requestId = errJson.requestId;
         } catch {
@@ -430,6 +442,7 @@ function App() {
     setGeneratedReply(entry.reply);
     setLeftError('');
     setReplyError('');
+    setOutOfScopeMessage('');
     setHistoryOpen(false);
   };
 
@@ -596,6 +609,7 @@ function App() {
               customInstruction={customInstruction}
               onCustomInstructionChange={setCustomInstruction}
               replyError={replyError}
+              outOfScopeMessage={outOfScopeMessage}
               onRetryReply={lastReplyActionRef.current ? handleRetryReply : null}
             />
           </Box>

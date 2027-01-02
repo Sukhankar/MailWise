@@ -38,6 +38,11 @@ export function createSseParser() {
           events.push({ type: 'error', error: parsed.error || 'Stream error.' });
           break;
         }
+        if (eventName === 'out_of_scope') {
+          completedCleanly = true;
+          events.push({ type: 'out_of_scope', message: parsed.message || '' });
+          break;
+        }
         if (parsed.text) {
           events.push({ type: 'text', text: parsed.text });
         }

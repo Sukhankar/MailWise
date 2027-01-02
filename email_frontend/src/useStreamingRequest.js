@@ -15,7 +15,7 @@ export function useStreamingRequest() {
     };
   }, []);
 
-  const stream = useCallback(async (url, payload, { onChunk, onDone, onError }) => {
+  const stream = useCallback(async (url, payload, { onChunk, onDone, onError, onOutOfScope }) => {
     abortControllerRef.current?.abort();
     const controller = new AbortController();
     abortControllerRef.current = controller;
@@ -33,6 +33,10 @@ export function useStreamingRequest() {
         let requestId = response.headers.get('X-Request-Id');
         try {
           const errJson = await response.json();
+          if (response.status === 422 && errJson?.code === 'out_of_scope' && errJson?.error) {
+            onOutOfScope?.(errJson.error);
+            return;
+          }
           if (errJson?.error) message = errJson.error;
           if (errJson?.requestId) requestId = errJson.requestId;
         } catch {
@@ -64,6 +68,10 @@ export function useStreamingRequest() {
           }
           if (evt.type === 'error') {
             onError(formatErrorWithRef(evt.error, streamRequestId));
+            return;
+          }
+          if (evt.type === 'out_of_scope') {
+            onOutOfScope?.(evt.message);
             return;
           }
           if (evt.type === 'text') {

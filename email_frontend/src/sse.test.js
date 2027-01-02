@@ -43,4 +43,12 @@ describe('createSseParser', () => {
     ]);
     expect(parser.isCompletedCleanly()).toBe(false);
   });
+
+  it('parses out_of_scope event as clean completion', () => {
+    const parser = createSseParser();
+    expect(parser.feed('event:out_of_scope\ndata:{"message":"MailWise only writes email replies."}\n\n')).toEqual([
+      { type: 'out_of_scope', message: 'MailWise only writes email replies.' },
+    ]);
+    expect(parser.isCompletedCleanly()).toBe(true);
+  });
 });

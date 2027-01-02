@@ -118,6 +118,8 @@ public class GeminiClient {
         AtomicBoolean finished = new AtomicBoolean(false);
         AtomicBoolean cancelled = new AtomicBoolean(false);
         AtomicBoolean emittedAny = new AtomicBoolean(false);
+        AtomicBoolean prefixResolved = new AtomicBoolean(false);
+        StringBuilder pending = new StringBuilder();
 
         Runnable disposeUpstream = () -> {
             cancelled.set(true);
@@ -154,12 +156,23 @@ public class GeminiClient {
                             }
                             try {
                                 String chunk = chunkExtractor.apply(payload);
-                                if (chunk != null && !chunk.isEmpty()) {
-                                    emittedAny.set(true);
-                                    if (!sendEvent(emitter, null, Map.of("text", chunk))) {
-                                        finished.set(true);
-                                        disposeUpstream.run();
+                                if (chunk == null || chunk.isEmpty()) {
+                                    return;
+                                }
+                                String toSend = chunk;
+                                if (!prefixResolved.get()) {
+                                    pending.append(chunk);
+                                    if (OutOfScopeException.isPotentialPrefix(pending.toString())) {
+                                        return;
                                     }
+                                    prefixResolved.set(true);
+                                    toSend = pending.toString();
+                                    pending.setLength(0);
+                                }
+                                emittedAny.set(true);
+                                if (!sendEvent(emitter, null, Map.of("text", toSend))) {
+                                    finished.set(true);
+                                    disposeUpstream.run();
                                 }
                             } catch (RuntimeException ex) {
                                 if (finished.compareAndSet(false, true)) {
@@ -177,6 +190,19 @@ public class GeminiClient {
                         }),
                         () -> withMdc(requestId, () -> {
                             if (finished.compareAndSet(false, true)) {
+                                if (!prefixResolved.get() && pending.length() > 0) {
+                                    String buffered = pending.toString();
+                                    if (OutOfScopeException.isOutOfScope(buffered)) {
+                                        sendEvent(emitter, "out_of_scope", Map.of("message", OutOfScopeException.MESSAGE));
+                                        emitter.complete();
+                                        return;
+                                    }
+                                    emittedAny.set(true);
+                                    if (!sendEvent(emitter, null, Map.of("text", buffered))) {
+                                        emitter.complete();
+                                        return;
+                                    }
+                                }
                                 if (!emittedAny.get()) {
                                     sendEvent(emitter, "error", Map.of("error", "The AI returned an unexpected response. Please try again."));
                                 } else {

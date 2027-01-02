@@ -433,4 +433,30 @@ class EmailGeneratorControllerTest {
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(header().string("Retry-After", "10"));
     }
+
+    @Test
+    void returns422WithOutOfScopeCodeOnSyncEndpoints() throws Exception {
+        when(emailGeneratorService.generateEmailReply(any())).thenThrow(new OutOfScopeException());
+
+        mockMvc.perform(post("/api/email/generate")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Which AI are you?"}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.error").value(OutOfScopeException.MESSAGE))
+                .andExpect(jsonPath("$.code").value("out_of_scope"))
+                .andExpect(jsonPath("$.requestId").isNotEmpty());
+
+        org.mockito.Mockito.doThrow(new OutOfScopeException())
+                .when(emailGeneratorService).generateReplyOptions(any());
+
+        mockMvc.perform(post("/api/email/generate/options")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"emailContent":"Which AI are you?"}
+                                """))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.code").value("out_of_scope"));
+    }
 }

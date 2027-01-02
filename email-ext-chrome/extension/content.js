@@ -61,14 +61,14 @@ function applyDarkTheme(targetEl, composeRoot) {
     }
 }
 
-function showInlineNotice(toolbar, composeRoot, message) {
+function showInlineNotice(toolbar, composeRoot, message, variant = 'error') {
     const container = toolbar.parentElement;
     if (!container) return;
     const existing = container.querySelector('.mw-notice');
     if (existing) existing.remove();
 
     const notice = document.createElement('div');
-    notice.className = 'mw-notice';
+    notice.className = variant === 'neutral' ? 'mw-notice mw-notice-neutral' : 'mw-notice';
     applyDarkTheme(notice, composeRoot);
     notice.textContent = message;
     container.appendChild(notice);
@@ -118,16 +118,14 @@ function showSummaryCard(toolbar, composeRoot, summaryData) {
 }
 
 async function parseErrorResponse(response) {
-    let message = `Request failed (${response.status}). Please try again.`;
-    let requestId = response.headers.get('X-Request-Id');
+    let errBody = null;
+    const requestId = response.headers.get('X-Request-Id');
     try {
-        const errBody = await response.json();
-        if (errBody?.error) message = errBody.error;
-        if (errBody?.requestId) requestId = errBody.requestId;
+        errBody = await response.json();
     } catch {
         // Non-JSON error body; keep status fallback
     }
-    return MailWiseLib.formatErrorWithRef(message, requestId);
+    return MailWiseLib.parseErrorPayload(response.status, errBody, requestId);
 }
 
 function setMainButtonState(mainBtn, isLoading, labelText) {
@@ -305,7 +303,12 @@ function injectControls(toolbar) {
             });
 
             if (!response.ok) {
-                throw new Error(await parseErrorResponse(response));
+                const errInfo = await parseErrorResponse(response);
+                if (errInfo.outOfScope) {
+                    showInlineNotice(toolbar, composeRoot, errInfo.message, 'neutral');
+                    return;
+                }
+                throw new Error(errInfo.message);
             }
             if (!response.body) {
                 throw new Error('Streaming is not supported by this browser.');
@@ -329,6 +332,10 @@ function injectControls(toolbar) {
                     }
                     if (evt.type === 'error') {
                         throw new Error(MailWiseLib.formatErrorWithRef(evt.error, streamRequestId));
+                    }
+                    if (evt.type === 'out_of_scope') {
+                        showInlineNotice(toolbar, composeRoot, evt.message, 'neutral');
+                        return;
                     }
                     if (evt.type === 'text') {
                         accumulated += evt.text;
@@ -381,7 +388,12 @@ function injectControls(toolbar) {
                 }),
             });
             if (!response.ok) {
-                throw new Error(await parseErrorResponse(response));
+                const errInfo = await parseErrorResponse(response);
+                if (errInfo.outOfScope) {
+                    showInlineNotice(toolbar, composeRoot, errInfo.message, 'neutral');
+                    return;
+                }
+                throw new Error(errInfo.message);
             }
             const refinedText = await response.text();
             MailWiseLib.insertGeneratedReply(composeBox, refinedText, document, { dispatchInput: true });
@@ -411,7 +423,8 @@ function injectControls(toolbar) {
                 body: JSON.stringify({ emailContent: context.emailContent }),
             });
             if (!response.ok) {
-                throw new Error(await parseErrorResponse(response));
+                const errInfo = await parseErrorResponse(response);
+                throw new Error(errInfo.message);
             }
             const summaryData = await response.json();
             showSummaryCard(toolbar, composeRoot, summaryData);

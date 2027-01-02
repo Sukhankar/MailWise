@@ -98,6 +98,17 @@ public class GlobalExceptionHandler {
         return errorResponse(HttpStatus.BAD_GATEWAY, "The AI returned an unexpected response. Please try again.");
     }
 
+    @ExceptionHandler(OutOfScopeException.class)
+    public ResponseEntity<Map<String, String>> handleOutOfScope(OutOfScopeException ex) {
+        log.info("Out-of-scope request declined");
+        String requestId = MDC.get(RequestIdFilter.MDC_KEY);
+        return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(Map.of(
+                "error", OutOfScopeException.MESSAGE,
+                "requestId", requestId != null ? requestId : "",
+                "code", "out_of_scope"
+        ));
+    }
+
     @ExceptionHandler({AsyncRequestTimeoutException.class, AsyncRequestNotUsableException.class})
     public void handleAsyncDisconnect(Exception ex) {
         log.debug("Async SSE request ended: {}", ex.getMessage());
