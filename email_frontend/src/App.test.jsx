@@ -488,4 +488,38 @@ describe('App', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
     expect(loadHistory()).toEqual([]);
   });
+
+  it('shows placeholder notice for reply with placeholders and removes it when edited away', async () => {
+    const encoder = new TextEncoder();
+    mockHealthOkThen(() => {
+      const stream = new ReadableStream({
+        start(controller) {
+          controller.enqueue(
+            encoder.encode(
+              'data:{"text":"Hi [name], let us meet on [date]."}\n\nevent:done\ndata:{}\n\n',
+            ),
+          );
+          controller.close();
+        },
+      });
+      return Promise.resolve(
+        new Response(stream, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }),
+      );
+    });
+
+    render(<App />);
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'Can we meet?' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Generate reply' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Fill in 2 placeholders before sending: [name], [date]'),
+      ).toBeTruthy();
+    });
+
+    fireEvent.change(screen.getByLabelText('Reply'), {
+      target: { value: 'Hi Alex, let us meet on Friday.' },
+    });
+    expect(screen.queryByText(/Fill in .* before sending:/)).toBeNull();
+  });
 });

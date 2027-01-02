@@ -12,6 +12,7 @@ import {
 } from '@mui/material';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { REFINE_ACTIONS } from '../constants';
+import { findPlaceholders, formatPlaceholderNotice } from '../placeholders';
 
 export default function ReplyPanel({
   panelRef,
@@ -38,6 +39,11 @@ export default function ReplyPanel({
   onRetryReply,
 }) {
   const showEmpty = !displayedReply && !isStreaming && !loadingOptions && !replyOptions;
+  const placeholders =
+    generatedReply && !isStreaming && !loadingOptions && !replyOptions
+      ? findPlaceholders(displayedReply)
+      : [];
+  const placeholderNotice = formatPlaceholderNotice(placeholders);
 
   return (
     <Paper
@@ -212,6 +218,11 @@ export default function ReplyPanel({
 
       {generatedReply && !loadingOptions && !replyOptions && (
         <>
+          {placeholderNotice && !isStreaming && (
+            <Typography variant="caption" color="text.secondary" sx={{ mt: 1 }}>
+              {placeholderNotice}
+            </Typography>
+          )}
           <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mt: 1.5 }}>
             <Typography variant="caption" color="text.secondary">
               {displayedReply.length} characters
